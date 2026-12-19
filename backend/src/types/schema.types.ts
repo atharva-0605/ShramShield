@@ -145,6 +145,8 @@ export interface PaymentRecord {
   deductionReason?: string;
   paymentMode: PaymentMode;
   paymentStatus: PaymentStatus;
+  payerName?: string;
+  notes?: string;
   transactionReference?: string;
   evidenceIds?: string[];
   verificationStatus: VerificationStatus;

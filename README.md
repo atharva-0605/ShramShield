@@ -403,6 +403,41 @@ Phase 3.2 extracts validated, strongly typed employment parameters from unstruct
 
 ---
 
+## 💾 Phase 3.3 – Worker Confirmation, Persistent Storage & Employment Management
+
+Phase 3.3 completes the voice-to-database lifecycle by allowing informal and migrant workers to review, edit, confirm, and persist their extracted employment data into Firestore with strict security, validation, and audit safeguards:
+
+1. **Explicit Review & Confirmation Before Storage**:
+   - AI-extracted drafts are **never** silently or automatically committed to Firestore. Workers explicitly inspect, correct, and confirm all details.
+   - Preserves original audio/text transcripts, input source, and worker modifications with `verificationStatus: 'voice_logged'`. Worker-logged statements are clearly distinguished from independent, verifiable evidence.
+
+2. **Idempotency & Duplicate Prevention**:
+   - Every batch confirmation accepts a unique `idempotencyKey` tracked under `workers/{uid}/_idempotency/{key}`.
+   - Rapid double-clicks or network retries return `isDuplicate: true` and the previously generated record IDs without duplicating Firestore records.
+   - Attendance submission checks against existing records for the same date and contractor to prevent double-counting work days.
+
+3. **Promised vs. Received Wage Separation**:
+   - In statutory wage protection, future promises (e.g., *"Thekedar said he will pay next week"*) must **never** be counted as received wages.
+   - Toggling `isPromisedPayment: true` ensures `amountPaidPaise = 0`, `paymentStatus = 'pending'`, `amountDuePaise = promisedAmount`, and `transactionReference = 'PROMISED_WAGE'`.
+   - The platform cleanly separates earned received cash from outstanding debts owed by employers.
+
+4. **Atomic Multi-Record Ingestion**:
+   - A single voice recording can create an **Employment Agreement**, an **Attendance Record**, and a **Payment Record** simultaneously.
+   - Workers can link attendance and payments to an existing employer or create a new agreement on the fly; newly created agreements automatically link their sub-records via `employmentId`.
+
+5. **Authenticated REST APIs**:
+   - `POST /api/records/confirm`: Atomic batch confirmation and subcollection persistence.
+   - `GET /api/records/summary`: Aggregates active jobs, days worked, regular/overtime hours, wages received, and wages pending.
+   - `GET/POST/PUT/DELETE /api/records/employments`: Full CRUD for employer agreements.
+   - `GET/POST/PUT/DELETE /api/records/attendance`: Full CRUD for daily attendance.
+   - `GET/POST/PUT/DELETE /api/records/payments`: Full CRUD for wage payment records.
+
+6. **Frontend Records Management & Live Dashboard**:
+   - `#/records`: Complete tabbed management view for Attendance, Payments, and Employment Agreements with filters, statistics banner, edit modals, and delete confirmations.
+   - `#/dashboard`: Live statistics cards powered by `recordsService.getSummary()` displaying active jobs, attendance days, received wages (₹), and pending wages (₹).
+
+---
+
 ## 📜 Development Roadmap
 
 Track live phase-by-phase implementation progress in [task.md](file:///c:/Users/DELL/Desktop/ShramShield/task.md).
@@ -412,13 +447,13 @@ Track live phase-by-phase implementation progress in [task.md](file:///c:/Users/
 - [x] **Phase 2.1**: Firebase Authentication & Worker Profile
 - [x] **Phase 2.2**: Firestore Database Schema & Secure Data Management
 - [x] **Phase 3.1**: Multilingual Voice & Text Processing
-- [x] **Phase 3.2**: Gemini Structured Employment Information Extraction *(Completed)*
-- [ ] **Phase 3.3**: Worker Confirmation & Multi-Record Subcollection Ingestion
-- [ ] **Phase 3.4**: Multimodal Evidence Extraction (Gemini Vision)
-- [ ] **Phase 3.5**: Wage Discrepancy Detection & Statutory Wage Audit Engine
-- [ ] **Phase 3.6**: Source-Backed Labour Rights Guidance & Grievance Generator
-- [ ] **Phase 4.1**: Cloud Storage Activation & Cloud Run Deployment
-- [ ] **Phase 4.2**: End-to-End Evaluation, Verification & Demo Delivery
+- [x] **Phase 3.2**: Gemini Structured Employment Information Extraction
+- [x] **Phase 3.3**: Worker Confirmation, Persistent Storage & Employment Management *(Completed)*
+- [ ] **Stage 4.1**: Multimodal Evidence Extraction (Gemini Vision)
+- [ ] **Stage 4.2**: Wage Discrepancy Detection & Statutory Wage Audit Engine
+- [ ] **Stage 4.3**: Source-Backed Labour Rights Guidance & Grievance Generator
+- [ ] **Stage 4.4**: Cloud Storage Activation & Cloud Run Deployment
+- [ ] **Stage 4.5**: End-to-End Evaluation, Verification & Demo Delivery
 
 ---
 

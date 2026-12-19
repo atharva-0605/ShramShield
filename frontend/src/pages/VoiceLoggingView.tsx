@@ -8,6 +8,12 @@ import {
   type TextProcessingResult,
 } from '../services/speech.service';
 import { extractionService } from '../services/extraction.service';
+import { recordsService } from '../services/records.service';
+import type {
+  EmploymentRecord,
+  BatchConfirmationRequest,
+  BatchConfirmationResponse,
+} from '../types/records.types';
 import type {
   ExtractionResponse,
   ExtractedAgreement,
@@ -26,7 +32,6 @@ import {
   Sparkles,
   Copy,
   Check,
-  ShieldCheck,
   Globe2,
   Clock,
   Radio,
@@ -35,6 +40,9 @@ import {
   Briefcase,
   Calendar,
   IndianRupee,
+  Save,
+  Layers,
+  AlertTriangle,
 } from 'lucide-react';
 
 export const VoiceLoggingView: React.FC = () => {
@@ -86,6 +94,30 @@ export const VoiceLoggingView: React.FC = () => {
   const [editableAttendance, setEditableAttendance] = useState<ExtractedAttendance | null>(null);
   const [editablePayment, setEditablePayment] = useState<ExtractedPayment | null>(null);
   const [editableAgreement, setEditableAgreement] = useState<ExtractedAgreement | null>(null);
+
+  // Phase 3.3 Confirmation & Persistence States
+  const [employmentsList, setEmploymentsList] = useState<EmploymentRecord[]>([]);
+  const [selectedEmploymentOption, setSelectedEmploymentOption] = useState<string>('new');
+  const [isPromisedPayment, setIsPromisedPayment] = useState<boolean>(false);
+  const [isSavingRecords, setIsSavingRecords] = useState<boolean>(false);
+  const [saveResponse, setSaveResponse] = useState<BatchConfirmationResponse | null>(null);
+  const [saveError, setSaveError] = useState<string | null>(null);
+
+  // Fetch active employments for linking
+  React.useEffect(() => {
+    if (idToken) {
+      recordsService
+        .getEmployments()
+        .then((res) => {
+          if (res && res.items) {
+            setEmploymentsList(res.items);
+          }
+        })
+        .catch((err) => {
+          console.warn('Could not pre-load employments:', err);
+        });
+    }
+  }, [idToken]);
 
   // Format timer MM:SS
   const formatTime = (seconds: number): string => {
@@ -206,6 +238,140 @@ export const VoiceLoggingView: React.FC = () => {
     setEditableAttendance(null);
     setEditablePayment(null);
     setEditableAgreement(null);
+    setSaveResponse(null);
+    setSaveError(null);
+  };
+
+  // Phase 3.3: Worker Confirmation & Persistence Handler
+  const handleConfirmAndSave = async () => {
+    if (!idToken) {
+      setSaveError('You must be signed in to save employment records.');
+      return;
+    }
+
+    setSaveError(null);
+
+    // Validation
+    if (!editableAttendance && !editablePayment && !editableAgreement && selectedEmploymentOption === 'new') {
+      setSaveError('At least one record (attendance, payment, or agreement) must be confirmed to save.');
+      return;
+    }
+
+    // Attendance validation
+    if (editableAttendance) {
+      if (!editableAttendance.workDate?.value) {
+        setSaveError('Work date is required for attendance.');
+        return;
+      }
+      if (!editableAttendance.regularHours?.value || editableAttendance.regularHours.value <= 0) {
+        setSaveError('Regular work hours must be explicitly specified and greater than zero.');
+        return;
+      }
+      if (editableAttendance.regularHours.value > 24) {
+        setSaveError('Regular work hours cannot exceed 24 hours per day.');
+        return;
+      }
+    }
+
+    // Agreement validation
+    const isNewAgreement = selectedEmploymentOption === 'new' && editableAgreement;
+    if (isNewAgreement) {
+      if (!editableAgreement.employerName?.value || editableAgreement.employerName.value.trim().length < 2) {
+        setSaveError('Employer/contractor name is required for a new agreement.');
+        return;
+      }
+      if (!editableAgreement.agreedRatePaise?.value || editableAgreement.agreedRatePaise.value <= 0) {
+        setSaveError('Agreed wage rate must be explicitly specified and greater than zero.');
+        return;
+      }
+      if (!editableAgreement.startDate?.value) {
+        setSaveError('Start date is required for employment agreement.');
+        return;
+      }
+    }
+
+    // Payment validation
+    if (editablePayment) {
+      if (!editablePayment.paymentDate?.value) {
+        setSaveError('Payment date is required.');
+        return;
+      }
+      const duePaise = editablePayment.amountPaidPaise?.value || 0;
+      if (duePaise <= 0) {
+        setSaveError('Payment amount must be greater than zero.');
+        return;
+      }
+    }
+
+    setIsSavingRecords(true);
+
+    try {
+      const idempotencyKey = typeof crypto !== 'undefined' && crypto.randomUUID
+        ? crypto.randomUUID()
+        : `idemp_${Date.now()}_${Math.random().toString(36).substring(2, 9)}`;
+
+      const requestPayload: BatchConfirmationRequest = {
+        idempotencyKey,
+        originalTranscript: transcriptText,
+        inputSource: activeTab === 'record' ? 'voice_recording' : 'manual_text',
+        selectedEmploymentId: selectedEmploymentOption !== 'new' ? selectedEmploymentOption : undefined,
+        workerCorrections: {
+          confirmedAt: new Date().toISOString(),
+          languageUsed: detectedLanguage,
+        },
+      };
+
+      if (isNewAgreement && editableAgreement) {
+        requestPayload.agreement = {
+          employerName: editableAgreement.employerName.value!.trim(),
+          workplaceName: editableAgreement.workplaceName.value?.trim() || 'General Work Site',
+          occupation: editableAgreement.occupation.value?.trim() || profile?.occupation || 'General Worker',
+          wageType: editableAgreement.wageType.value || 'daily',
+          agreedRatePaise: editableAgreement.agreedRatePaise.value!,
+          startDate: editableAgreement.startDate.value!,
+        };
+      }
+
+      if (editableAttendance) {
+        requestPayload.attendance = {
+          employmentId: selectedEmploymentOption !== 'new' ? selectedEmploymentOption : undefined,
+          workDate: editableAttendance.workDate.value!,
+          regularHours: editableAttendance.regularHours.value!,
+          overtimeHours: editableAttendance.overtimeHours?.value || 0,
+          contractorName: editableAttendance.contractorName?.value?.trim() || undefined,
+          siteName: editableAttendance.siteName?.value?.trim() || undefined,
+          notes: transcriptText ? `Spoken log: "${transcriptText}"` : undefined,
+        };
+      }
+
+      if (editablePayment) {
+        const rawAmountPaise = editablePayment.amountPaidPaise?.value || 0;
+        requestPayload.payment = {
+          employmentId: selectedEmploymentOption !== 'new' ? selectedEmploymentOption : undefined,
+          paymentDate: editablePayment.paymentDate.value!,
+          amountDuePaise: rawAmountPaise,
+          amountPaidPaise: isPromisedPayment ? 0 : rawAmountPaise,
+          paymentMode: isPromisedPayment ? 'unpaid' : (editablePayment.paymentMode?.value || 'cash'),
+          paymentStatus: isPromisedPayment ? 'pending' : 'full',
+          payerName: editablePayment.payerName?.value?.trim() || undefined,
+          isPromisedPayment,
+        };
+      }
+
+      const response = await recordsService.confirmBatch(requestPayload);
+      setSaveResponse(response);
+      setSaveError(null);
+
+      // Refresh employments list
+      const refreshed = await recordsService.getEmployments();
+      if (refreshed && refreshed.items) {
+        setEmploymentsList(refreshed.items);
+      }
+    } catch (err: any) {
+      setSaveError(err.message || 'Failed to save confirmed records. Please check your network and retry.');
+    } finally {
+      setIsSavingRecords(false);
+    }
   };
 
   // Phase 3.2: Handle Structured Extraction
@@ -652,6 +818,39 @@ export const VoiceLoggingView: React.FC = () => {
             </div>
           )}
 
+          {/* Employer Linking Selector */}
+          <div className="bg-slate-50 border border-slate-200 rounded-xl p-3.5 space-y-2">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-1">
+              <label className="text-xs font-bold text-slate-800 flex items-center gap-1.5">
+                <Briefcase className="w-4 h-4 text-amber-600" />
+                <span>Link Records to Employer Agreement:</span>
+              </label>
+              <span className="text-[11px] text-slate-500">
+                Links attendance & payment to selected contractor
+              </span>
+            </div>
+            <select
+              value={selectedEmploymentOption}
+              onChange={(e) => setSelectedEmploymentOption(e.target.value)}
+              className="w-full text-xs font-medium bg-white border border-slate-300 rounded-lg p-2.5 text-slate-800 focus:ring-2 focus:ring-amber-500 focus:outline-none"
+            >
+              <option value="new">
+                {editableAgreement ? '➕ Create New Employment Agreement (from details below)' : '➕ Create New Employment Agreement'}
+              </option>
+              {employmentsList.map((emp) => (
+                <option key={emp.id} value={emp.id}>
+                  🏢 {emp.employerName} — {emp.occupation} (₹{(emp.agreedRatePaise / 100).toFixed(0)}/{emp.wageType}) — {emp.workplaceName}
+                </option>
+              ))}
+            </select>
+            {selectedEmploymentOption !== 'new' && (
+              <p className="text-[11px] text-emerald-700 font-medium flex items-center gap-1">
+                <Check className="w-3.5 h-3.5" />
+                Records will be linked directly to this employer. Creating a duplicate agreement is not required.
+              </p>
+            )}
+          </div>
+
           {/* Controls */}
           <div className="flex flex-wrap items-center justify-between gap-3 pt-2">
             <div className="flex items-center gap-2">
@@ -748,6 +947,39 @@ export const VoiceLoggingView: React.FC = () => {
             </div>
           )}
 
+          {/* Employer Linking Selector */}
+          <div className="bg-slate-50 border border-slate-200 rounded-xl p-3.5 space-y-2">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-1">
+              <label className="text-xs font-bold text-slate-800 flex items-center gap-1.5">
+                <Briefcase className="w-4 h-4 text-amber-600" />
+                <span>Link Records to Employer Agreement:</span>
+              </label>
+              <span className="text-[11px] text-slate-500">
+                Links attendance & payment to selected contractor
+              </span>
+            </div>
+            <select
+              value={selectedEmploymentOption}
+              onChange={(e) => setSelectedEmploymentOption(e.target.value)}
+              className="w-full text-xs font-medium bg-white border border-slate-300 rounded-lg p-2.5 text-slate-800 focus:ring-2 focus:ring-amber-500 focus:outline-none"
+            >
+              <option value="new">
+                {editableAgreement ? '➕ Create New Employment Agreement (from details below)' : '➕ Create New Employment Agreement'}
+              </option>
+              {employmentsList.map((emp) => (
+                <option key={emp.id} value={emp.id}>
+                  🏢 {emp.employerName} — {emp.occupation} (₹{(emp.agreedRatePaise / 100).toFixed(0)}/{emp.wageType}) — {emp.workplaceName}
+                </option>
+              ))}
+            </select>
+            {selectedEmploymentOption !== 'new' && (
+              <p className="text-[11px] text-emerald-700 font-medium flex items-center gap-1">
+                <Check className="w-3.5 h-3.5" />
+                Records will be linked directly to this employer. Creating a duplicate agreement is not required.
+              </p>
+            )}
+          </div>
+
           {/* Clarification Prompts Card */}
           {extractionResult.clarificationPrompts && extractionResult.clarificationPrompts.length > 0 && (
             <div className="p-4 bg-blue-50 border border-blue-200 rounded-xl space-y-2">
@@ -765,6 +997,39 @@ export const VoiceLoggingView: React.FC = () => {
               </ul>
             </div>
           )}
+
+          {/* Employer Linking Selector */}
+          <div className="bg-slate-50 border border-slate-200 rounded-xl p-3.5 space-y-2">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-1">
+              <label className="text-xs font-bold text-slate-800 flex items-center gap-1.5">
+                <Briefcase className="w-4 h-4 text-amber-600" />
+                <span>Link Records to Employer Agreement:</span>
+              </label>
+              <span className="text-[11px] text-slate-500">
+                Links attendance & payment to selected contractor
+              </span>
+            </div>
+            <select
+              value={selectedEmploymentOption}
+              onChange={(e) => setSelectedEmploymentOption(e.target.value)}
+              className="w-full text-xs font-medium bg-white border border-slate-300 rounded-lg p-2.5 text-slate-800 focus:ring-2 focus:ring-amber-500 focus:outline-none"
+            >
+              <option value="new">
+                {editableAgreement ? '➕ Create New Employment Agreement (from details below)' : '➕ Create New Employment Agreement'}
+              </option>
+              {employmentsList.map((emp) => (
+                <option key={emp.id} value={emp.id}>
+                  🏢 {emp.employerName} — {emp.occupation} (₹{(emp.agreedRatePaise / 100).toFixed(0)}/{emp.wageType}) — {emp.workplaceName}
+                </option>
+              ))}
+            </select>
+            {selectedEmploymentOption !== 'new' && (
+              <p className="text-[11px] text-emerald-700 font-medium flex items-center gap-1">
+                <Check className="w-3.5 h-3.5" />
+                Records will be linked directly to this employer. Creating a duplicate agreement is not required.
+              </p>
+            )}
+          </div>
 
           {/* Missing / Ambiguous Field Tags */}
           {(extractionResult.missingFields?.length > 0 || extractionResult.ambiguousFields?.length > 0) && (
@@ -787,6 +1052,39 @@ export const VoiceLoggingView: React.FC = () => {
               ))}
             </div>
           )}
+
+          {/* Employer Linking Selector */}
+          <div className="bg-slate-50 border border-slate-200 rounded-xl p-3.5 space-y-2">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-1">
+              <label className="text-xs font-bold text-slate-800 flex items-center gap-1.5">
+                <Briefcase className="w-4 h-4 text-amber-600" />
+                <span>Link Records to Employer Agreement:</span>
+              </label>
+              <span className="text-[11px] text-slate-500">
+                Links attendance & payment to selected contractor
+              </span>
+            </div>
+            <select
+              value={selectedEmploymentOption}
+              onChange={(e) => setSelectedEmploymentOption(e.target.value)}
+              className="w-full text-xs font-medium bg-white border border-slate-300 rounded-lg p-2.5 text-slate-800 focus:ring-2 focus:ring-amber-500 focus:outline-none"
+            >
+              <option value="new">
+                {editableAgreement ? '➕ Create New Employment Agreement (from details below)' : '➕ Create New Employment Agreement'}
+              </option>
+              {employmentsList.map((emp) => (
+                <option key={emp.id} value={emp.id}>
+                  🏢 {emp.employerName} — {emp.occupation} (₹{(emp.agreedRatePaise / 100).toFixed(0)}/{emp.wageType}) — {emp.workplaceName}
+                </option>
+              ))}
+            </select>
+            {selectedEmploymentOption !== 'new' && (
+              <p className="text-[11px] text-emerald-700 font-medium flex items-center gap-1">
+                <Check className="w-3.5 h-3.5" />
+                Records will be linked directly to this employer. Creating a duplicate agreement is not required.
+              </p>
+            )}
+          </div>
 
           {/* Editable Attendance Record Card */}
           {editableAttendance && (
@@ -916,6 +1214,39 @@ export const VoiceLoggingView: React.FC = () => {
             </div>
           )}
 
+          {/* Employer Linking Selector */}
+          <div className="bg-slate-50 border border-slate-200 rounded-xl p-3.5 space-y-2">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-1">
+              <label className="text-xs font-bold text-slate-800 flex items-center gap-1.5">
+                <Briefcase className="w-4 h-4 text-amber-600" />
+                <span>Link Records to Employer Agreement:</span>
+              </label>
+              <span className="text-[11px] text-slate-500">
+                Links attendance & payment to selected contractor
+              </span>
+            </div>
+            <select
+              value={selectedEmploymentOption}
+              onChange={(e) => setSelectedEmploymentOption(e.target.value)}
+              className="w-full text-xs font-medium bg-white border border-slate-300 rounded-lg p-2.5 text-slate-800 focus:ring-2 focus:ring-amber-500 focus:outline-none"
+            >
+              <option value="new">
+                {editableAgreement ? '➕ Create New Employment Agreement (from details below)' : '➕ Create New Employment Agreement'}
+              </option>
+              {employmentsList.map((emp) => (
+                <option key={emp.id} value={emp.id}>
+                  🏢 {emp.employerName} — {emp.occupation} (₹{(emp.agreedRatePaise / 100).toFixed(0)}/{emp.wageType}) — {emp.workplaceName}
+                </option>
+              ))}
+            </select>
+            {selectedEmploymentOption !== 'new' && (
+              <p className="text-[11px] text-emerald-700 font-medium flex items-center gap-1">
+                <Check className="w-3.5 h-3.5" />
+                Records will be linked directly to this employer. Creating a duplicate agreement is not required.
+              </p>
+            )}
+          </div>
+
           {/* Editable Payment Record Card */}
           {editablePayment && (
             <div className="border border-purple-200 rounded-xl p-4 bg-purple-50/30 space-y-3">
@@ -1005,6 +1336,41 @@ export const VoiceLoggingView: React.FC = () => {
                     }
                     className="w-full px-2.5 py-1.5 bg-white border border-slate-300 rounded-lg text-slate-800"
                   />
+                </div>
+
+                {/* Promised vs Received Payment Selector */}
+                <div className="md:col-span-3 bg-white p-3 rounded-lg border border-purple-200 mt-1">
+                  <label className="block text-slate-700 font-bold mb-1.5 text-xs">Payment Nature / Verification Status</label>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                    <label className={`flex items-center gap-2 p-2 rounded-lg border text-xs cursor-pointer transition-colors ${!isPromisedPayment ? 'bg-purple-50 border-purple-400 text-purple-900 font-semibold' : 'bg-white border-slate-200 text-slate-700'}`}>
+                      <input
+                        type="radio"
+                        name="paymentNature"
+                        checked={!isPromisedPayment}
+                        onChange={() => setIsPromisedPayment(false)}
+                        className="text-purple-600 focus:ring-purple-500"
+                      />
+                      <span>Payment Received (Cash / UPI / Bank in hand)</span>
+                    </label>
+                    <label className={`flex items-center gap-2 p-2 rounded-lg border text-xs cursor-pointer transition-colors ${isPromisedPayment ? 'bg-amber-50 border-amber-400 text-amber-900 font-semibold' : 'bg-white border-slate-200 text-slate-700'}`}>
+                      <input
+                        type="radio"
+                        name="paymentNature"
+                        checked={isPromisedPayment}
+                        onChange={() => setIsPromisedPayment(true)}
+                        className="text-amber-600 focus:ring-amber-500"
+                      />
+                      <span>Payment Promised / Expected (Future wage promise)</span>
+                    </label>
+                  </div>
+                  {isPromisedPayment && (
+                    <div className="mt-2 text-[11px] text-amber-800 bg-amber-100/70 p-2.5 rounded-md flex items-start gap-1.5">
+                      <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
+                      <span>
+                        <strong>Statutory Wage Protection:</strong> This will be recorded as <strong>₹0 received</strong> and <strong>₹{editablePayment.amountPaidRupees?.value || 0} due (Status: Pending)</strong>. Promises are never treated as paid wages until you confirm receipt.
+                      </span>
+                    </div>
+                  )}
                 </div>
               </div>
             </div>
@@ -1119,12 +1485,105 @@ export const VoiceLoggingView: React.FC = () => {
             </div>
           )}
 
-          {/* Phase 3.3 Persistence Notice */}
-          <div className="pt-2 flex flex-wrap items-center justify-between gap-3 border-t border-slate-100 text-xs text-slate-500">
-            <span className="flex items-center gap-1.5 text-emerald-700 font-medium">
-              <ShieldCheck className="w-4 h-4 text-emerald-600 shrink-0" />
-              Phase 3.2 Verified: Extraction preview is active. In Phase 3.3, worker confirmation will persist records to Firestore subcollections.
-            </span>
+          {/* Worker Review, Confirmation & Persistent Storage Actions */}
+          <div className="border-t border-slate-200 pt-5 space-y-4">
+            {saveError && (
+              <div className="p-3.5 bg-red-50 border border-red-200 rounded-xl text-red-800 text-xs flex items-start gap-2">
+                <AlertCircle className="w-4 h-4 text-red-600 shrink-0 mt-0.5" />
+                <div>
+                  <p className="font-bold">Confirmation or Persistence Error</p>
+                  <p className="mt-0.5 leading-relaxed">{saveError}</p>
+                </div>
+              </div>
+            )}
+
+            {saveResponse && (
+              <div className="p-4 bg-emerald-50 border border-emerald-300 rounded-xl text-emerald-900 text-xs space-y-3">
+                <div className="flex items-center gap-2 font-bold text-sm text-emerald-800">
+                  <CheckCircle2 className="w-5 h-5 text-emerald-600 shrink-0" />
+                  <span>{saveResponse.message}</span>
+                  {saveResponse.isDuplicate && (
+                    <span className="px-2 py-0.5 bg-amber-100 text-amber-800 text-[10px] font-semibold rounded-full border border-amber-300">
+                      Duplicate Prevented
+                    </span>
+                  )}
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 text-xs bg-white/70 p-3 rounded-lg border border-emerald-200">
+                  <div>
+                    <span className="text-slate-500 block">Employment Agreement</span>
+                    <span className="font-bold text-slate-800">
+                      {saveResponse.savedRecords.employment
+                        ? `✓ Saved (${saveResponse.savedRecords.employment.employerName})`
+                        : selectedEmploymentOption !== 'new'
+                        ? 'Linked to Existing'
+                        : 'None'}
+                    </span>
+                  </div>
+                  <div>
+                    <span className="text-slate-500 block">Attendance Record</span>
+                    <span className="font-bold text-slate-800">
+                      {saveResponse.savedRecords.attendance
+                        ? `✓ Saved (${saveResponse.savedRecords.attendance.workDate}, ${saveResponse.savedRecords.attendance.regularHours}h)`
+                        : 'None'}
+                    </span>
+                  </div>
+                  <div>
+                    <span className="text-slate-500 block">Payment Record</span>
+                    <span className="font-bold text-slate-800">
+                      {saveResponse.savedRecords.payment
+                        ? `✓ Saved (₹${(saveResponse.savedRecords.payment.amountPaidPaise / 100).toFixed(0)} paid, ${saveResponse.savedRecords.payment.paymentStatus})`
+                        : 'None'}
+                    </span>
+                  </div>
+                </div>
+
+                <p className="text-[11px] text-emerald-700">
+                  Verification Status: <span className="font-mono font-bold bg-emerald-100 px-1 py-0.5 rounded">voice_logged</span> (Worker-asserted record. Worker records are never misrepresented as independent evidence).
+                </p>
+
+                <div className="flex flex-wrap items-center gap-3 pt-1">
+                  <button
+                    onClick={() => {
+                      window.location.hash = '#/records';
+                    }}
+                    className="px-4 py-2 bg-emerald-700 hover:bg-emerald-800 text-white rounded-lg font-bold text-xs transition-colors flex items-center gap-1.5 shadow-xs"
+                  >
+                    <Layers className="w-3.5 h-3.5" />
+                    <span>View All Records in History</span>
+                  </button>
+                  <button
+                    onClick={handleClear}
+                    className="px-4 py-2 bg-white hover:bg-slate-50 text-slate-700 border border-slate-300 rounded-lg font-semibold text-xs transition-colors"
+                  >
+                    Log Another Work Day
+                  </button>
+                </div>
+              </div>
+            )}
+
+            <div className="flex flex-col sm:flex-row items-center justify-between gap-4">
+              <div className="text-xs text-slate-500">
+                <span className="font-semibold text-slate-700">Explicit Worker Review:</span> Records are only saved upon clicking confirm. AI-extracted items are never auto-persisted.
+              </div>
+              <button
+                onClick={handleConfirmAndSave}
+                disabled={isSavingRecords}
+                className="w-full sm:w-auto px-6 py-2.5 bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white rounded-xl text-xs font-bold transition-all shadow-sm flex items-center justify-center gap-2"
+              >
+                {isSavingRecords ? (
+                  <>
+                    <div className="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin" />
+                    <span>Saving Confirmed Records...</span>
+                  </>
+                ) : (
+                  <>
+                    <Save className="w-4 h-4" />
+                    <span>Confirm & Save Records</span>
+                  </>
+                )}
+              </button>
+            </div>
           </div>
         </div>
       )}

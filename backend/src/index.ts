@@ -5,6 +5,7 @@ import healthRoutes from './routes/health.routes';
 import readinessRoutes from './routes/readiness.routes';
 import workerRoutes from './routes/worker.routes';
 import speechRoutes from './routes/speech.routes';
+import recordsRoutes from './routes/records.routes';
 import { errorHandler } from './middlewares/errorHandler';
 
 const app: Application = express();
@@ -24,6 +25,7 @@ app.use('/api', healthRoutes);
 app.use('/api', readinessRoutes);
 app.use('/api/worker', workerRoutes);
 app.use('/api/speech', speechRoutes);
+app.use('/api/records', recordsRoutes);
 
 // Root route
 app.get('/', (_req: Request, res: Response) => {
@@ -36,6 +38,8 @@ app.get('/', (_req: Request, res: Response) => {
       workerProfile: '/api/worker/profile',
       speechTranscription: '/api/speech/transcribe',
       speechProcessText: '/api/speech/process-text',
+      recordsConfirm: '/api/records/confirm',
+      recordsSummary: '/api/records/summary',
     },
   });
 });

@@ -280,12 +280,70 @@
 
 ---
 
-## ⏩ Next Phase Preview: Phase 3.3 – Worker Confirmation & Multi-Record Subcollection Ingestion
+## 🎯 Phase 3.3 – Worker Confirmation, Persistent Storage & Employment Management (Detailed)
+
+- [x] **1. Strongly Typed Batch Ingestion Schema & Verification Status**
+  - [x] Defined `ConfirmedAgreementInput`, `ConfirmedAttendanceInput`, `ConfirmedPaymentInput`, `BatchConfirmationRequest`, `BatchConfirmationResponse`, and `RecordsSummaryResponse` in `backend/src/types/recordConfirmation.types.ts`.
+  - [x] Enforced `verificationStatus: 'voice_logged'` on worker-confirmed records, clearly distinguishing worker-confirmed statements from independent evidence.
+  - [x] Guaranteed monetary values stored strictly in integer paise (`agreedRatePaise`, `amountPaidPaise`, `amountDuePaise`).
+
+- [x] **2. Idempotency & Duplicate Prevention**
+  - [x] Implemented idempotency tracking under `workers/{uid}/_idempotency/{idempotencyKey}` in Firestore.
+  - [x] Prevents duplicate document creation on network retries or double-submissions; returns `isDuplicate: true` with previously saved IDs.
+  - [x] Built duplicate attendance detection checking existing records for the same contractor and `workDate`.
+
+- [x] **3. Strict Validation & Promised Payment Safeguards**
+  - [x] Explicit validation rejecting zero or negative regular working hours (`regularHours > 0`).
+  - [x] Explicit validation rejecting zero or negative agreed wage rates (`agreedRatePaise > 0`).
+  - [x] Strict ISO-8601 date validation (`YYYY-MM-DD`).
+  - [x] **Promised vs. Received Wage Segregation:** Handled promises of future wages (`isPromisedPayment: true`) by setting `amountPaidPaise = 0`, `paymentStatus = 'pending'`, `amountDuePaise = promisedAmount`, and `transactionReference = 'PROMISED_WAGE'`. Future promises are never tallied as received wages.
+
+- [x] **4. Atomic Multi-Record Creation & Employer Linking**
+  - [x] Created `backend/src/services/recordConfirmation.service.ts`.
+  - [x] Atomically creates employment agreements, daily attendance, and payment records in a single coordinated workflow.
+  - [x] Supports linking attendance and payments to an existing employer agreement (`selectedEmploymentId`) or creating a new agreement document first and linking subsequent attendance and payments to its generated `employmentId`.
+
+- [x] **5. Authenticated Records APIs & RESTful CRUD**
+  - [x] Created `backend/src/controllers/records.controller.ts` and `backend/src/routes/records.routes.ts`.
+  - [x] Mounted at `/api/records` in `backend/src/index.ts`, protected by `requireAuth` middleware.
+  - [x] Endpoints implemented:
+    - `POST /api/records/confirm` (atomic batch confirmation)
+    - `GET /api/records/summary` (aggregated statistics)
+    - `GET/POST/PUT/DELETE /api/records/employments`
+    - `GET/POST/PUT/DELETE /api/records/attendance`
+    - `GET/POST/PUT/DELETE /api/records/payments`
+  - [x] Strict UID ownership enforcement ensuring cross-worker isolation (returns 404 on cross-worker attempts).
+
+- [x] **6. Frontend Records Management & Voice Confirmation UI**
+  - [x] Created `frontend/src/services/records.service.ts` and `frontend/src/types/records.types.ts`.
+  - [x] Updated `frontend/src/pages/VoiceLoggingView.tsx` with employer agreement selector (link existing or create new), promised vs. received wage toggle, idempotency key generation, and explicit "Confirm & Save Records" button with success banner and direct navigation to Records.
+  - [x] Created `frontend/src/pages/RecordsView.tsx` (`#/records`) with tabbed browsing for Attendance History, Payment Records, and Employment Agreements, search/filter controls, edit modals, and delete confirmations.
+  - [x] Updated `frontend/src/pages/DashboardView.tsx` (`#/dashboard`) with live Firestore metrics cards (Active Jobs, Attendance Days, Wages Received, Wages Pending) and recent activity streams.
+  - [x] Added "Records" link to navigation bar in `frontend/src/components/layout/Navbar.tsx`.
+
+- [x] **7. Live Automated Verification Suite**
+  - [x] Created and executed `scratch/verify-phase3-3.js` verifying 9 live test scenarios:
+    - Test 1: Authentication enforcement (401 Unauthorized without token).
+    - Test 2: Input validation rejection of zero regular hours, zero agreed wage rate, invalid dates, and empty batch.
+    - Test 3: Atomic batch confirmation with new agreement + attendance + payment, verifying integer paise, `voice_logged` status, and subcollection links.
+    - Test 4: Idempotent replay recognizing duplicate key and returning cached result without creating extra documents.
+    - Test 5: Ingestion linked to existing `selectedEmploymentId`.
+    - Test 6: Promised wage payment handling (`amountPaidPaise = 0`, `paymentStatus = 'pending'`, `amountDuePaise = 140000`).
+    - Test 7: Summary endpoint aggregation (`GET /api/records/summary`) with accurate active jobs, hours, and separated received vs. pending wages.
+    - Test 8: CRUD update and delete operations on attendance records.
+    - Test 9: Cross-worker isolation asserting Worker B cannot read, update, or delete Worker A's records (404), and receives isolated summary data.
+    - Full teardown and cleanup of test documents and auth users.
+
+- [x] **8. Full Workspace Build Verification**
+  - [x] Backend TypeScript build (`tsc`): 0 errors.
+  - [x] Frontend Vite build (`tsc -b && vite build`): 0 errors.
+  - [x] Workspace orchestration build (`npm run build`): 0 errors.
+
+---
+
+## ⏩ Next Phase Preview: Stage 4 – Multimodal Evidence Extraction & Wage Discrepancy Detection
 *(Do not begin until authorized)*
-- Worker confirmation flow and saving extracted draft records to Firestore subcollections:
-  - `workers/{uid}/employments`
-  - `workers/{uid}/attendance`
-  - `workers/{uid}/payments`
-- Linking attendance and payment records to active employment contracts.
-- Storing extracted evidence metadata in `workers/{uid}/evidence`.
-- Verification audit trails and manual correction history.
+- Stage 4.1: Multimodal Evidence Ingestion (document upload/photographs of muster rolls, wage slips, payment receipts).
+- Stage 4.2: Gemini Vision multimodal evidence extraction.
+- Stage 4.3: Wage discrepancy analysis engine comparing promised vs. actual wages, statutory minimum wages, and overtime calculations.
+- Stage 4.4: Labour rights guidance RAG & grievance generation.

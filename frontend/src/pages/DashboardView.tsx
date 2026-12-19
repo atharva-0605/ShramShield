@@ -1,5 +1,7 @@
-import React from 'react';
+import React, { useState, useEffect } from 'react';
 import { useAuth } from '../context/AuthContext';
+import { recordsService } from '../services/records.service';
+import type { RecordsSummaryResponse } from '../types/records.types';
 import {
   Shield,
   User,
@@ -13,6 +15,9 @@ import {
   Clock,
   ExternalLink,
   Edit3,
+  Calendar,
+  IndianRupee,
+  Layers,
 } from 'lucide-react';
 
 interface DashboardViewProps {
@@ -20,7 +25,19 @@ interface DashboardViewProps {
 }
 
 export const DashboardView: React.FC<DashboardViewProps> = ({ onNavigate }) => {
-  const { user, profile, isNewUser } = useAuth();
+  const { user, profile, isNewUser, idToken } = useAuth();
+  const [summary, setSummary] = useState<RecordsSummaryResponse | null>(null);
+  const [loadingSummary, setLoadingSummary] = useState<boolean>(true);
+
+  useEffect(() => {
+    if (idToken) {
+      recordsService
+        .getSummary()
+        .then((data) => setSummary(data))
+        .catch((err) => console.warn('Could not load records summary:', err))
+        .finally(() => setLoadingSummary(false));
+    }
+  }, [idToken]);
 
   const languageMap: Record<string, string> = {
     en: 'English (Official / Legal)',
@@ -194,14 +211,153 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onNavigate }) => {
           <div className="p-3 bg-slate-50 rounded-xl border border-slate-100 space-y-1.5 text-xs">
             <div className="flex items-center justify-between text-slate-700">
               <span>Recorded Work Logs</span>
-              <span className="font-semibold text-slate-900">0 entries (Phase 2.1)</span>
+              <span className="font-semibold text-slate-900">
+                {summary ? `${summary.totalAttendanceDays} days (${summary.totalHoursWorked.toFixed(1)}h)` : '0 entries'}
+              </span>
             </div>
             <div className="flex items-center justify-between text-slate-700">
               <span>Discrepancy Alerts</span>
-              <span className="font-semibold text-slate-900">0 flags</span>
+              <span className="font-semibold text-slate-900">0 flags (Phase 4.1)</span>
             </div>
           </div>
         </div>
+      </div>
+
+      {/* Live Firestore Work & Wage Summary Section (Phase 3.3) */}
+      <div className="bg-white border border-slate-200 rounded-2xl p-6 shadow-xs space-y-6">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-slate-100 pb-4">
+          <div>
+            <div className="flex items-center gap-2">
+              <h2 className="text-lg font-bold text-slate-900 tracking-tight">Worker Employment & Wage Overview</h2>
+              <span className="px-2 py-0.5 bg-emerald-100 text-emerald-800 text-[11px] font-semibold rounded-full border border-emerald-200">
+                Phase 3.3 Live
+              </span>
+            </div>
+            <p className="text-xs text-slate-500">
+              Real-time Firestore aggregated logs from your voice-logged attendance and wage payments.
+            </p>
+          </div>
+          <div className="flex items-center gap-2">
+            <button
+              onClick={() => onNavigate('records')}
+              className="px-3.5 py-1.5 text-xs font-semibold text-amber-800 bg-amber-50 hover:bg-amber-100 border border-amber-200 rounded-lg flex items-center gap-1.5 transition-colors"
+            >
+              <Layers className="w-3.5 h-3.5" />
+              <span>Manage Records</span>
+            </button>
+            <button
+              onClick={() => onNavigate('voice-log')}
+              className="px-3.5 py-1.5 text-xs font-bold text-white bg-emerald-600 hover:bg-emerald-700 rounded-lg flex items-center gap-1.5 transition-colors shadow-xs"
+            >
+              <Mic className="w-3.5 h-3.5" />
+              <span>Log Today</span>
+            </button>
+          </div>
+        </div>
+
+        {/* 4 Summary Metric Cards */}
+        <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+          <div className="bg-slate-50/70 border border-slate-200 rounded-xl p-4">
+            <div className="flex items-center gap-2 text-slate-500 text-xs font-semibold uppercase tracking-wider mb-1">
+              <Briefcase className="w-3.5 h-3.5 text-amber-600" />
+              <span>Active Contracts</span>
+            </div>
+            <div className="text-2xl font-bold text-slate-900">
+              {loadingSummary ? '...' : summary?.activeEmployments ?? 0}
+            </div>
+            <div className="text-[11px] text-slate-500 mt-0.5">
+              {summary?.totalEmployments ?? 0} total employer agreements
+            </div>
+          </div>
+
+          <div className="bg-slate-50/70 border border-slate-200 rounded-xl p-4">
+            <div className="flex items-center gap-2 text-slate-500 text-xs font-semibold uppercase tracking-wider mb-1">
+              <Calendar className="w-3.5 h-3.5 text-emerald-600" />
+              <span>Days Logged</span>
+            </div>
+            <div className="text-2xl font-bold text-slate-900">
+              {loadingSummary ? '...' : summary?.totalAttendanceDays ?? 0}
+            </div>
+            <div className="text-[11px] text-slate-500 mt-0.5">
+              {(summary?.totalHoursWorked ?? 0).toFixed(1)} hrs total ({(summary?.totalOvertimeHours ?? 0).toFixed(1)}h OT)
+            </div>
+          </div>
+
+          <div className="bg-slate-50/70 border border-slate-200 rounded-xl p-4">
+            <div className="flex items-center gap-2 text-slate-500 text-xs font-semibold uppercase tracking-wider mb-1">
+              <IndianRupee className="w-3.5 h-3.5 text-purple-600" />
+              <span>Wages Received</span>
+            </div>
+            <div className="text-2xl font-bold text-emerald-700">
+              ₹{loadingSummary ? '...' : (summary?.totalWagesReceivedRupees ?? 0).toLocaleString('en-IN')}
+            </div>
+            <div className="text-[11px] text-slate-500 mt-0.5">
+              Cash, UPI & bank received
+            </div>
+          </div>
+
+          <div className="bg-slate-50/70 border border-slate-200 rounded-xl p-4">
+            <div className="flex items-center gap-2 text-slate-500 text-xs font-semibold uppercase tracking-wider mb-1">
+              <Clock className="w-3.5 h-3.5 text-amber-600" />
+              <span>Wages Pending / Promised</span>
+            </div>
+            <div className="text-2xl font-bold text-amber-700">
+              ₹{loadingSummary ? '...' : (summary?.totalWagesPendingRupees ?? 0).toLocaleString('en-IN')}
+            </div>
+            <div className="text-[11px] text-slate-500 mt-0.5">
+              Pending claim / promised wage
+            </div>
+          </div>
+        </div>
+
+        {/* Recent Activity Quick Feed */}
+        {summary && (summary.recentAttendance.length > 0 || summary.recentPayments.length > 0) && (
+          <div className="border-t border-slate-100 pt-4 grid grid-cols-1 md:grid-cols-2 gap-4">
+            {/* Recent Attendance */}
+            <div>
+              <h3 className="text-xs font-bold text-slate-700 uppercase tracking-wider mb-2 flex items-center gap-1.5">
+                <Calendar className="w-3.5 h-3.5 text-emerald-600" />
+                <span>Recent Attendance Logs</span>
+              </h3>
+              <div className="space-y-1.5">
+                {summary.recentAttendance.slice(0, 3).map((att) => (
+                  <div key={att.id} className="p-2.5 bg-slate-50 rounded-lg text-xs flex items-center justify-between">
+                    <div>
+                      <span className="font-semibold text-slate-800">{att.workDate}</span>
+                      <span className="text-slate-400 mx-1.5">•</span>
+                      <span className="text-slate-600">{att.contractorName || 'Contractor'}</span>
+                    </div>
+                    <span className="font-bold text-slate-900 bg-white px-2 py-0.5 rounded border border-slate-200">
+                      {att.regularHours}h {att.overtimeHours > 0 ? `+${att.overtimeHours}h OT` : ''}
+                    </span>
+                  </div>
+                ))}
+              </div>
+            </div>
+
+            {/* Recent Payments */}
+            <div>
+              <h3 className="text-xs font-bold text-slate-700 uppercase tracking-wider mb-2 flex items-center gap-1.5">
+                <IndianRupee className="w-3.5 h-3.5 text-purple-600" />
+                <span>Recent Wage Payments</span>
+              </h3>
+              <div className="space-y-1.5">
+                {summary.recentPayments.slice(0, 3).map((pay) => (
+                  <div key={pay.id} className="p-2.5 bg-slate-50 rounded-lg text-xs flex items-center justify-between">
+                    <div>
+                      <span className="font-semibold text-slate-800">{pay.paymentDate}</span>
+                      <span className="text-slate-400 mx-1.5">•</span>
+                      <span className="text-slate-600">{pay.payerName || 'Payer'}</span>
+                    </div>
+                    <span className={`font-bold px-2 py-0.5 rounded border ${pay.paymentStatus === 'pending' ? 'bg-amber-50 text-amber-800 border-amber-200' : 'bg-emerald-50 text-emerald-800 border-emerald-200'}`}>
+                      ₹{(pay.amountPaidPaise / 100).toLocaleString('en-IN')} ({pay.paymentStatus})
+                    </span>
+                  </div>
+                ))}
+              </div>
+            </div>
+          </div>
+        )}
       </div>
 
       {/* Upcoming Modules Preview Section */}

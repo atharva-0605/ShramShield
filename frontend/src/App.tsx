@@ -8,6 +8,7 @@ import { ProfileView } from './pages/ProfileView';
 import { DashboardView } from './pages/DashboardView';
 import { DiagnosticsView } from './pages/DiagnosticsView';
 import { VoiceLoggingView } from './pages/VoiceLoggingView';
+import { RecordsView } from './pages/RecordsView';
 import { Shield, Loader2 } from 'lucide-react';
 
 const AppContent: React.FC = () => {
@@ -16,7 +17,7 @@ const AppContent: React.FC = () => {
   // Parse view from URL hash or default based on auth state
   const getViewFromHash = (): string => {
     const hash = window.location.hash.replace('#/', '').replace('#', '');
-    if (['login', 'register', 'forgot-password', 'profile', 'dashboard', 'diagnostics', 'voice-log'].includes(hash)) {
+    if (['login', 'register', 'forgot-password', 'profile', 'dashboard', 'diagnostics', 'voice-log', 'records'].includes(hash)) {
       return hash;
     }
     return user ? 'dashboard' : 'login';
@@ -42,7 +43,7 @@ const AppContent: React.FC = () => {
   // Auth routing enforcement
   useEffect(() => {
     if (!loading) {
-      if (!user && (currentView === 'dashboard' || currentView === 'profile' || currentView === 'voice-log')) {
+      if (!user && (currentView === 'dashboard' || currentView === 'profile' || currentView === 'voice-log' || currentView === 'records')) {
         navigateTo('login');
       } else if (user && (currentView === 'login' || currentView === 'register')) {
         navigateTo('dashboard');
@@ -82,6 +83,7 @@ const AppContent: React.FC = () => {
           {currentView === 'profile' && <ProfileView onNavigate={navigateTo} />}
           {currentView === 'dashboard' && <DashboardView onNavigate={navigateTo} />}
           {currentView === 'voice-log' && <VoiceLoggingView />}
+          {currentView === 'records' && <RecordsView onNavigate={navigateTo} />}
           {currentView === 'diagnostics' && <DiagnosticsView onNavigate={navigateTo} />}
         </main>
       </div>

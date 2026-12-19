@@ -1,0 +1,632 @@
+import React, { useState } from 'react';
+import { useAuth } from '../context/AuthContext';
+import { useAudioRecorder } from '../hooks/useAudioRecorder';
+import {
+  transcribeAudio,
+  processTextInput,
+  type TranscriptionResult,
+  type TextProcessingResult,
+} from '../services/speech.service';
+import {
+  Mic,
+  Square,
+  RotateCcw,
+  Trash2,
+  Upload,
+  FileText,
+  AlertCircle,
+  CheckCircle2,
+  Sparkles,
+  Copy,
+  Check,
+  ShieldCheck,
+  Globe2,
+  Clock,
+  Radio,
+  FileAudio,
+} from 'lucide-react';
+
+export const VoiceLoggingView: React.FC = () => {
+  const { idToken, profile } = useAuth();
+  const [activeTab, setActiveTab] = useState<'record' | 'upload' | 'text'>('record');
+
+  // Language hint
+  const [languageHint, setLanguageHint] = useState<'auto' | 'en' | 'hi' | 'mr'>('auto');
+
+  // Consent state
+  const [userConsent, setUserConsent] = useState<boolean>(true);
+
+  // Audio Recorder Hook
+  const {
+    isRecording,
+    recordingTime,
+    audioBlob,
+    audioUrl,
+    error: recorderError,
+    startRecording,
+    stopRecording,
+    cancelRecording,
+    retryRecording,
+  } = useAudioRecorder();
+
+  // Upload state
+  const [uploadedFile, setUploadedFile] = useState<File | null>(null);
+  const [uploadedAudioUrl, setUploadedAudioUrl] = useState<string | null>(null);
+
+  // Text input state
+  const [manualText, setManualText] = useState<string>('');
+
+  // Processing states
+  const [isProcessing, setIsProcessing] = useState<boolean>(false);
+  const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const [successMessage, setSuccessMessage] = useState<string | null>(null);
+
+  // Result state
+  const [transcriptText, setTranscriptText] = useState<string>('');
+  const [detectedLanguage, setDetectedLanguage] = useState<string | null>(null);
+  const [confidence, setConfidence] = useState<'high' | 'medium' | 'low' | null>(null);
+  const [wordCount, setWordCount] = useState<number>(0);
+  const [summary, setSummary] = useState<string | null>(null);
+  const [copied, setCopied] = useState<boolean>(false);
+
+  // Format timer MM:SS
+  const formatTime = (seconds: number): string => {
+    const mins = Math.floor(seconds / 60);
+    const secs = seconds % 60;
+    return `${mins.toString().padStart(2, '0')}:${secs.toString().padStart(2, '0')}`;
+  };
+
+  // Handle uploaded file selection
+  const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (file) {
+      if (!file.type.startsWith('audio/') && !file.name.match(/\.(webm|wav|mp3|ogg|m4a|aac)$/i)) {
+        setErrorMessage('Please select a valid audio file (.webm, .wav, .mp3, .ogg, .m4a).');
+        return;
+      }
+      if (file.size > 10 * 1024 * 1024) {
+        setErrorMessage('Audio file size exceeds the 10 MB limit.');
+        return;
+      }
+      setUploadedFile(file);
+      if (uploadedAudioUrl) {
+        URL.revokeObjectURL(uploadedAudioUrl);
+      }
+      setUploadedAudioUrl(URL.createObjectURL(file));
+      setErrorMessage(null);
+    }
+  };
+
+  // Handle Voice / Upload Transcription
+  const handleTranscribe = async (blobToTranscribe: Blob, durationSeconds: number) => {
+    if (!idToken) {
+      setErrorMessage('You must be signed in to transcribe audio.');
+      return;
+    }
+    if (!userConsent) {
+      setErrorMessage('Please grant consent to process your voice log with Gemini AI.');
+      return;
+    }
+
+    setIsProcessing(true);
+    setErrorMessage(null);
+    setSuccessMessage(null);
+
+    try {
+      const result: TranscriptionResult = await transcribeAudio(
+        blobToTranscribe,
+        durationSeconds,
+        languageHint,
+        userConsent,
+        idToken
+      );
+
+      if (!result.transcript) {
+        setErrorMessage('No intelligible speech detected in recording. Please speak closer to the microphone and try again.');
+        setTranscriptText('');
+      } else {
+        setTranscriptText(result.transcript);
+        setDetectedLanguage(result.detectedLanguage);
+        setConfidence(result.confidence);
+        setWordCount(result.wordCount);
+        setSummary(result.summary || null);
+        setSuccessMessage('Voice log transcribed successfully by Gemini AI!');
+      }
+    } catch (err: any) {
+      setErrorMessage(err.message || 'Transcription failed. Please check your connection and retry.');
+    } finally {
+      setIsProcessing(false);
+    }
+  };
+
+  // Handle Manual Text Processing
+  const handleProcessText = async () => {
+    if (!idToken) {
+      setErrorMessage('You must be signed in to process text.');
+      return;
+    }
+    if (!manualText.trim()) {
+      setErrorMessage('Please enter employment details before processing.');
+      return;
+    }
+
+    setIsProcessing(true);
+    setErrorMessage(null);
+    setSuccessMessage(null);
+
+    try {
+      const result: TextProcessingResult = await processTextInput(manualText, idToken);
+      setTranscriptText(result.text);
+      setDetectedLanguage(result.detectedLanguage);
+      setConfidence('high');
+      setWordCount(result.wordCount);
+      setSuccessMessage('Employment text validated successfully!');
+    } catch (err: any) {
+      setErrorMessage(err.message || 'Text processing failed.');
+    } finally {
+      setIsProcessing(false);
+    }
+  };
+
+  const handleCopyTranscript = () => {
+    if (transcriptText) {
+      navigator.clipboard.writeText(transcriptText);
+      setCopied(true);
+      setTimeout(() => setCopied(false), 2000);
+    }
+  };
+
+  const handleClear = () => {
+    setTranscriptText('');
+    setDetectedLanguage(null);
+    setConfidence(null);
+    setWordCount(0);
+    setSummary(null);
+    setSuccessMessage(null);
+    setErrorMessage(null);
+  };
+
+  const languageLabel = (langCode: string): string => {
+    switch (langCode) {
+      case 'hi':
+        return 'Hindi (हिंदी)';
+      case 'mr':
+        return 'Marathi (मराठी)';
+      case 'en':
+        return 'English';
+      case 'mixed':
+        return 'Mixed (Hinglish / Colloquial)';
+      default:
+        return 'Auto-Detected';
+    }
+  };
+
+  return (
+    <div className="max-w-4xl mx-auto px-4 sm:px-6 py-8">
+      {/* Page Title & Context Header */}
+      <div className="mb-8">
+        <div className="flex items-center gap-3 mb-2">
+          <div className="w-10 h-10 rounded-xl bg-emerald-100 flex items-center justify-center text-emerald-700 shadow-xs">
+            <Mic className="w-5 h-5" />
+          </div>
+          <div>
+            <h1 className="text-2xl font-bold text-slate-900 tracking-tight">
+              Voice-First Employment Recording
+            </h1>
+            <p className="text-sm text-slate-500">
+              Speak naturally in Hindi, Marathi, or English. Gemini AI captures your work hours, wages, and site details verbatim.
+            </p>
+          </div>
+        </div>
+
+        {/* Worker Welcome Badge */}
+        {profile && (
+          <div className="inline-flex items-center gap-2 mt-2 px-3 py-1 bg-slate-100 text-slate-700 rounded-lg text-xs font-medium">
+            <span>Worker: <strong>{profile.fullName}</strong></span>
+            <span>•</span>
+            <span>Trade: <strong>{profile.occupation}</strong></span>
+            <span>•</span>
+            <span>Location: <strong>{profile.district}, {profile.state}</strong></span>
+          </div>
+        )}
+      </div>
+
+      {/* Input Mode Selector Tabs */}
+      <div className="flex border-b border-slate-200 mb-6 bg-slate-50/50 p-1 rounded-xl">
+        <button
+          onClick={() => {
+            setActiveTab('record');
+            setErrorMessage(null);
+          }}
+          className={`flex-1 flex items-center justify-center gap-2 py-3 px-4 rounded-lg text-sm font-semibold transition-all ${
+            activeTab === 'record'
+              ? 'bg-white text-emerald-700 shadow-xs border border-slate-200/80'
+              : 'text-slate-600 hover:text-slate-900'
+          }`}
+        >
+          <Mic className="w-4 h-4" />
+          <span>Microphone Recording</span>
+        </button>
+
+        <button
+          onClick={() => {
+            setActiveTab('upload');
+            setErrorMessage(null);
+          }}
+          className={`flex-1 flex items-center justify-center gap-2 py-3 px-4 rounded-lg text-sm font-semibold transition-all ${
+            activeTab === 'upload'
+              ? 'bg-white text-emerald-700 shadow-xs border border-slate-200/80'
+              : 'text-slate-600 hover:text-slate-900'
+          }`}
+        >
+          <Upload className="w-4 h-4" />
+          <span>Upload Audio File</span>
+        </button>
+
+        <button
+          onClick={() => {
+            setActiveTab('text');
+            setErrorMessage(null);
+          }}
+          className={`flex-1 flex items-center justify-center gap-2 py-3 px-4 rounded-lg text-sm font-semibold transition-all ${
+            activeTab === 'text'
+              ? 'bg-white text-emerald-700 shadow-xs border border-slate-200/80'
+              : 'text-slate-600 hover:text-slate-900'
+          }`}
+        >
+          <FileText className="w-4 h-4" />
+          <span>Manual Text Input</span>
+        </button>
+      </div>
+
+      {/* Language Hint Selection */}
+      <div className="bg-white border border-slate-200 rounded-xl p-4 mb-6 shadow-xs flex flex-wrap items-center justify-between gap-4">
+        <div className="flex items-center gap-2 text-sm text-slate-700 font-medium">
+          <Globe2 className="w-4 h-4 text-emerald-600" />
+          <span>Spoken Language Hint:</span>
+        </div>
+        <div className="flex items-center gap-2 flex-wrap">
+          {(
+            [
+              { code: 'auto', label: 'Auto-Detect' },
+              { code: 'hi', label: 'हिंदी (Hindi)' },
+              { code: 'mr', label: 'मराठी (Marathi)' },
+              { code: 'en', label: 'English' },
+            ] as const
+          ).map((item) => (
+            <button
+              key={item.code}
+              type="button"
+              onClick={() => setLanguageHint(item.code)}
+              className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-all border ${
+                languageHint === item.code
+                  ? 'bg-emerald-50 text-emerald-800 border-emerald-300 ring-1 ring-emerald-400'
+                  : 'bg-slate-50 text-slate-600 border-slate-200 hover:bg-slate-100'
+              }`}
+            >
+              {item.label}
+            </button>
+          ))}
+        </div>
+      </div>
+
+      {/* Main Action Area based on Tab */}
+      <div className="bg-white border border-slate-200 rounded-2xl p-6 sm:p-8 shadow-xs mb-8">
+        {/* Tab 1: Live Voice Recording */}
+        {activeTab === 'record' && (
+          <div className="flex flex-col items-center text-center">
+            {/* Live Recording Visualizer & Status */}
+            <div className="my-4 relative">
+              {isRecording ? (
+                <div className="relative flex items-center justify-center">
+                  <div className="absolute w-36 h-36 rounded-full bg-red-100 animate-ping opacity-75" />
+                  <div className="absolute w-32 h-32 rounded-full bg-red-200 animate-pulse" />
+                  <button
+                    onClick={stopRecording}
+                    className="relative w-24 h-24 rounded-full bg-red-600 hover:bg-red-700 text-white flex flex-col items-center justify-center shadow-lg transition-transform transform active:scale-95"
+                    title="Stop Recording"
+                  >
+                    <Square className="w-8 h-8 fill-current mb-1" />
+                    <span className="text-xs font-bold uppercase tracking-wider">Stop</span>
+                  </button>
+                </div>
+              ) : (
+                <button
+                  onClick={startRecording}
+                  disabled={isProcessing}
+                  className="w-24 h-24 rounded-full bg-emerald-600 hover:bg-emerald-700 disabled:bg-slate-300 text-white flex flex-col items-center justify-center shadow-lg transition-all transform hover:scale-105 active:scale-95 group"
+                  title="Start Recording"
+                >
+                  <Mic className="w-8 h-8 mb-1 group-hover:animate-bounce" />
+                  <span className="text-xs font-bold uppercase tracking-wider">Record</span>
+                </button>
+              )}
+            </div>
+
+            {/* Timer Display */}
+            <div className="flex items-center gap-2 text-slate-700 font-mono text-lg font-bold my-2">
+              <Clock className="w-5 h-5 text-slate-400" />
+              <span>{formatTime(recordingTime)}</span>
+              {isRecording && (
+                <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-xs font-sans font-semibold bg-red-100 text-red-700 animate-pulse">
+                  <Radio className="w-3 h-3" />
+                  Recording Live
+                </span>
+              )}
+            </div>
+
+            <p className="text-xs text-slate-500 max-w-sm mt-1">
+              {isRecording
+                ? 'Speak clearly: your name, site location, contractor name, hours worked, and wage promised or paid.'
+                : 'Tap the green microphone button to start recording your daily work log.'}
+            </p>
+
+            {/* Recorded Audio Preview & Action Controls */}
+            {audioUrl && !isRecording && (
+              <div className="w-full max-w-md mt-6 p-4 bg-slate-50 border border-slate-200 rounded-xl flex flex-col items-center gap-3">
+                <div className="flex items-center justify-between w-full text-xs text-slate-500 font-medium">
+                  <span className="flex items-center gap-1.5">
+                    <FileAudio className="w-4 h-4 text-emerald-600" />
+                    Recorded Audio Clip ({recordingTime}s)
+                  </span>
+                  <div className="flex items-center gap-2">
+                    <button
+                      onClick={retryRecording}
+                      className="inline-flex items-center gap-1 text-slate-600 hover:text-slate-900"
+                      title="Re-record"
+                    >
+                      <RotateCcw className="w-3.5 h-3.5" />
+                      Re-record
+                    </button>
+                    <button
+                      onClick={cancelRecording}
+                      className="inline-flex items-center gap-1 text-red-600 hover:text-red-700"
+                      title="Discard audio"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                      Discard
+                    </button>
+                  </div>
+                </div>
+
+                <audio controls src={audioUrl} className="w-full h-10" />
+
+                <button
+                  onClick={() => audioBlob && handleTranscribe(audioBlob, recordingTime)}
+                  disabled={isProcessing || !userConsent}
+                  className="w-full mt-2 py-2.5 px-4 bg-emerald-600 hover:bg-emerald-700 disabled:bg-slate-300 text-white text-sm font-semibold rounded-lg shadow-sm flex items-center justify-center gap-2 transition-all"
+                >
+                  {isProcessing ? (
+                    <>
+                      <div className="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin" />
+                      <span>Transcribing with Gemini AI...</span>
+                    </>
+                  ) : (
+                    <>
+                      <Sparkles className="w-4 h-4" />
+                      <span>Transcribe Spoken Log</span>
+                    </>
+                  )}
+                </button>
+              </div>
+            )}
+          </div>
+        )}
+
+        {/* Tab 2: Audio File Upload */}
+        {activeTab === 'upload' && (
+          <div className="flex flex-col items-center text-center">
+            <div className="w-full max-w-md border-2 border-dashed border-slate-300 hover:border-emerald-500 rounded-2xl p-6 transition-all bg-slate-50/50">
+              <Upload className="w-10 h-10 text-slate-400 mx-auto mb-3" />
+              <label className="block text-sm font-semibold text-slate-700 mb-1 cursor-pointer">
+                <span>Select an audio recording</span>
+                <input
+                  type="file"
+                  accept="audio/*,.webm,.wav,.mp3,.ogg,.m4a"
+                  onChange={handleFileChange}
+                  className="hidden"
+                />
+              </label>
+              <p className="text-xs text-slate-500 mb-4">
+                Supported formats: WebM, WAV, MP3, OGG, M4A (Max 10 MB)
+              </p>
+
+              {uploadedFile && (
+                <div className="text-left bg-white p-3 rounded-lg border border-slate-200 text-xs text-slate-700 space-y-1">
+                  <p className="font-semibold truncate">📄 {uploadedFile.name}</p>
+                  <p className="text-slate-500">
+                    {(uploadedFile.size / (1024 * 1024)).toFixed(2)} MB • {uploadedFile.type || 'audio file'}
+                  </p>
+                  {uploadedAudioUrl && (
+                    <audio controls src={uploadedAudioUrl} className="w-full h-8 mt-2" />
+                  )}
+                </div>
+              )}
+            </div>
+
+            {uploadedFile && (
+              <button
+                onClick={() => handleTranscribe(uploadedFile, 0)}
+                disabled={isProcessing || !userConsent}
+                className="mt-4 py-2.5 px-6 bg-emerald-600 hover:bg-emerald-700 disabled:bg-slate-300 text-white text-sm font-semibold rounded-lg shadow-sm flex items-center justify-center gap-2 transition-all"
+              >
+                {isProcessing ? (
+                  <>
+                    <div className="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin" />
+                    <span>Transcribing with Gemini AI...</span>
+                  </>
+                ) : (
+                  <>
+                    <Sparkles className="w-4 h-4" />
+                    <span>Transcribe Uploaded Audio</span>
+                  </>
+                )}
+              </button>
+            )}
+          </div>
+        )}
+
+        {/* Tab 3: Manual Text Input */}
+        {activeTab === 'text' && (
+          <div className="space-y-4">
+            <div>
+              <label className="block text-sm font-semibold text-slate-800 mb-1">
+                Type Employment Notes Directly
+              </label>
+              <p className="text-xs text-slate-500 mb-2">
+                Type in Hindi, Marathi, English, or mixed script. Example: "आज मैंने सेक्टर 62 साइट पर 8 घंटे काम किया, ठेकेदार ने 500 रुपये दिए।"
+              </p>
+              <textarea
+                value={manualText}
+                onChange={(e) => setManualText(e.target.value)}
+                rows={4}
+                placeholder="Enter details: Date, hours worked, daily rate agreed, amount paid, contractor name..."
+                className="w-full px-3.5 py-2.5 text-sm text-slate-800 border border-slate-300 rounded-xl focus:ring-2 focus:ring-emerald-500 focus:border-emerald-500 outline-hidden transition-all"
+              />
+            </div>
+
+            <button
+              onClick={handleProcessText}
+              disabled={isProcessing || !manualText.trim()}
+              className="py-2.5 px-6 bg-emerald-600 hover:bg-emerald-700 disabled:bg-slate-300 text-white text-sm font-semibold rounded-lg shadow-sm flex items-center justify-center gap-2 transition-all"
+            >
+              {isProcessing ? (
+                <>
+                  <div className="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin" />
+                  <span>Validating Text...</span>
+                </>
+              ) : (
+                <>
+                  <CheckCircle2 className="w-4 h-4" />
+                  <span>Submit Employment Notes</span>
+                </>
+              )}
+            </button>
+          </div>
+        )}
+
+        {/* Worker Consent Checkbox (Required for audio processing) */}
+        {(activeTab === 'record' || activeTab === 'upload') && (
+          <div className="mt-6 pt-4 border-t border-slate-100 flex items-start gap-2.5 text-left">
+            <input
+              type="checkbox"
+              id="workerConsent"
+              checked={userConsent}
+              onChange={(e) => setUserConsent(e.target.checked)}
+              className="mt-0.5 h-4 w-4 rounded border-slate-300 text-emerald-600 focus:ring-emerald-500"
+            />
+            <label htmlFor="workerConsent" className="text-xs text-slate-600 leading-relaxed cursor-pointer select-none">
+              <span className="font-semibold text-slate-800">Worker Privacy & Data Consent:</span>{' '}
+              I consent to transcribing my spoken employment log using Gemini AI. Audio is held transiently in memory and discarded immediately after transcription. No audio files are stored permanently.
+            </label>
+          </div>
+        )}
+      </div>
+
+      {/* Alerts for Errors / Success */}
+      {(recorderError || errorMessage) && (
+        <div className="mb-6 p-4 bg-red-50 border border-red-200 rounded-xl flex items-start gap-3 text-sm text-red-800">
+          <AlertCircle className="w-5 h-5 text-red-600 shrink-0 mt-0.5" />
+          <div className="flex-1">
+            <p className="font-semibold">Microphone or Processing Error</p>
+            <p className="mt-0.5 text-xs text-red-700">{recorderError || errorMessage}</p>
+          </div>
+        </div>
+      )}
+
+      {successMessage && (
+        <div className="mb-6 p-4 bg-emerald-50 border border-emerald-200 rounded-xl flex items-start gap-3 text-sm text-emerald-800">
+          <CheckCircle2 className="w-5 h-5 text-emerald-600 shrink-0 mt-0.5" />
+          <div className="flex-1">
+            <p className="font-semibold">Transcription Complete</p>
+            <p className="mt-0.5 text-xs text-emerald-700">{successMessage}</p>
+          </div>
+        </div>
+      )}
+
+      {/* Transcript Review & Verification Section */}
+      {transcriptText && (
+        <div className="bg-white border border-slate-200 rounded-2xl p-6 shadow-xs space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-3">
+            <div className="flex items-center gap-2">
+              <FileText className="w-5 h-5 text-emerald-600" />
+              <h2 className="text-base font-bold text-slate-900">
+                Spoken Log Transcript (Editable)
+              </h2>
+            </div>
+
+            {/* Badges */}
+            <div className="flex items-center gap-2 flex-wrap">
+              {detectedLanguage && (
+                <span className="px-2.5 py-1 bg-emerald-50 text-emerald-700 border border-emerald-200 rounded-full text-xs font-semibold flex items-center gap-1">
+                  <Globe2 className="w-3.5 h-3.5" />
+                  {languageLabel(detectedLanguage)}
+                </span>
+              )}
+              {confidence && (
+                <span
+                  className={`px-2.5 py-1 rounded-full text-xs font-semibold ${
+                    confidence === 'high'
+                      ? 'bg-blue-50 text-blue-700 border border-blue-200'
+                      : 'bg-amber-50 text-amber-700 border border-amber-200'
+                  }`}
+                >
+                  Confidence: {confidence.toUpperCase()}
+                </span>
+              )}
+              <span className="px-2.5 py-1 bg-slate-100 text-slate-700 rounded-full text-xs font-medium">
+                {wordCount} words
+              </span>
+            </div>
+          </div>
+
+          <p className="text-xs text-slate-500">
+            Review your transcript below. You can edit names, amounts, dates, or locations before proceeding.
+          </p>
+
+          <textarea
+            value={transcriptText}
+            onChange={(e) => setTranscriptText(e.target.value)}
+            rows={5}
+            className="w-full px-3.5 py-2.5 text-sm text-slate-800 border border-slate-300 rounded-xl focus:ring-2 focus:ring-emerald-500 focus:border-emerald-500 outline-hidden font-sans leading-relaxed"
+          />
+
+          {summary && (
+            <div className="p-3 bg-slate-50 rounded-xl border border-slate-200 text-xs text-slate-600">
+              <span className="font-semibold text-slate-800">Summary:</span> {summary}
+            </div>
+          )}
+
+          {/* Controls */}
+          <div className="flex flex-wrap items-center justify-between gap-3 pt-2">
+            <div className="flex items-center gap-2">
+              <button
+                onClick={handleCopyTranscript}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-300 hover:bg-slate-50 text-xs font-semibold text-slate-700 transition-all"
+              >
+                {copied ? <Check className="w-3.5 h-3.5 text-emerald-600" /> : <Copy className="w-3.5 h-3.5" />}
+                <span>{copied ? 'Copied!' : 'Copy Transcript'}</span>
+              </button>
+
+              <button
+                onClick={handleClear}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-300 hover:bg-red-50 hover:text-red-700 text-xs font-semibold text-slate-600 transition-all"
+              >
+                <Trash2 className="w-3.5 h-3.5" />
+                <span>Clear</span>
+              </button>
+            </div>
+
+            {/* Next Phase Roadmap Indicator */}
+            <div className="inline-flex items-center gap-1.5 text-xs text-emerald-800 bg-emerald-50 px-3 py-1.5 rounded-lg border border-emerald-200">
+              <ShieldCheck className="w-4 h-4 text-emerald-600 shrink-0" />
+              <span>Phase 3.1 Verified • Structured entity extraction will be enabled in Phase 3.2</span>
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+};
+
+export default VoiceLoggingView;

@@ -13,8 +13,32 @@ const CACHE_TTL_MS = 60 * 1000;
 let cachedReadiness: CachedReadiness | null = null;
 
 export const getReadinessStatus = async (req: Request, res: Response): Promise<void> => {
-  const forceRefresh = req.query.force === 'true';
+  const forceQuery = req.query.force === 'true';
+  const forceKey = (req.headers['x-readiness-key'] as string) || (req.query.key as string);
+  const configuredForceKey = process.env.READINESS_FORCE_KEY || 'shramshield-admin-dev';
   const now = Date.now();
+
+  let forceRefresh = false;
+  if (forceQuery) {
+    if (forceKey !== configuredForceKey) {
+      res.status(403).json({
+        error: 'Forbidden',
+        message: 'Readiness force-refresh override requires administrative authorization via X-Readiness-Key or key parameter.',
+      });
+      return;
+    }
+
+    // Rate-limit force-refresh to at most once per 15 seconds to protect Gemini API quota
+    if (cachedReadiness && now - cachedReadiness.timestampMs < 15000) {
+      res.status(429).json({
+        error: 'Too Many Requests',
+        message: 'Readiness force-refresh is rate-limited. Please wait at least 15 seconds between live probes.',
+        cacheAgeMs: now - cachedReadiness.timestampMs,
+      });
+      return;
+    }
+    forceRefresh = true;
+  }
 
   // Return cached result if valid and not forced
   if (!forceRefresh && cachedReadiness && now - cachedReadiness.timestampMs < CACHE_TTL_MS) {

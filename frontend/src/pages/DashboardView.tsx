@@ -214,24 +214,27 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onNavigate }) => {
         </div>
 
         <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-          {/* Module 1: Voice Log */}
-          <div className="bg-white border border-slate-200 rounded-2xl p-6 shadow-xs relative opacity-90 hover:opacity-100 transition-opacity">
-            <div className="w-12 h-12 rounded-xl bg-amber-50 text-amber-700 flex items-center justify-center mb-4">
+          {/* Module 1: Voice Log (Active in Phase 3.1) */}
+          <div className="bg-white border-2 border-emerald-200 rounded-2xl p-6 shadow-xs relative hover:shadow-md transition-all">
+            <div className="w-12 h-12 rounded-xl bg-emerald-50 text-emerald-700 flex items-center justify-center mb-4">
               <Mic className="w-6 h-6" />
             </div>
             <div className="flex items-center gap-2 mb-1">
               <h3 className="text-base font-bold text-slate-900">Voice-First Work Log</h3>
-              <span className="px-2 py-0.5 bg-slate-100 text-slate-600 text-[11px] font-semibold rounded-full border border-slate-200">
-                Phase 2.2
+              <span className="px-2 py-0.5 bg-emerald-100 text-emerald-800 text-[11px] font-semibold rounded-full border border-emerald-200">
+                Phase 3.1 Active
               </span>
             </div>
             <p className="text-xs text-slate-500 leading-relaxed mb-4">
-              Record daily work hours, contractor names, and wage agreements verbally in Hindi, Marathi, or English using Gemini multimodal audio parsing.
+              Record daily work hours, contractor names, and wage agreements verbally in Hindi, Marathi, or English using Gemini multimodal audio transcription.
             </p>
-            <div className="flex items-center gap-1.5 text-xs text-amber-700 font-medium">
-              <Clock className="w-3.5 h-3.5" />
-              <span>Next sprint delivery</span>
-            </div>
+            <button
+              onClick={() => onNavigate('voice-log')}
+              className="w-full py-2 px-3 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors shadow-xs"
+            >
+              <Mic className="w-3.5 h-3.5" />
+              <span>Record Voice Log</span>
+            </button>
           </div>
 
           {/* Module 2: Evidence Vault */}

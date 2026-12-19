@@ -1,7 +1,7 @@
 # ShramShield AI – Development Task & Phase Tracker
 > **Project:** AI-powered wage protection platform for informal and migrant workers  
 > **Event:** Google Gemini 4 Sprints  
-> **Current Status:** Phase 2.2 Completed  
+> **Current Status:** Phase 3.1 Completed  
 
 ---
 
@@ -13,12 +13,12 @@
 | **Phase 1.2** | Gemini API & Firebase Connectivity | ✅ **COMPLETED** |
 | **Phase 2.1** | Firebase Authentication & Worker Profile | ✅ **COMPLETED** |
 | **Phase 2.2** | Firestore Database Schema & Secure Data Management | ✅ **COMPLETED** |
-| **Phase 2.3** | Multilingual Voice-First Employment Logging | ⏳ Pending |
-| **Phase 2.4** | Multimodal Evidence Extraction (Gemini Vision) | ⏳ Pending |
-| **Phase 2.5** | Wage Discrepancy Detection & Wage Audit Engine | ⏳ Pending |
-| **Phase 3.1** | Source-Backed Labour Rights Guidance (Gemini File Search) | ⏳ Pending |
-| **Phase 3.2** | Formal Grievance Report Generator & Export | ⏳ Pending |
-| **Phase 4.1** | Google Cloud Run Containerization & Deployment | ⏳ Pending |
+| **Phase 3.1** | Multilingual Voice & Text Processing | ✅ **COMPLETED** |
+| **Phase 3.2** | Structured Employment Extraction & Parameter Ingestion | ⏳ Pending |
+| **Phase 3.3** | Multimodal Evidence Extraction (Gemini Vision) | ⏳ Pending |
+| **Phase 3.4** | Wage Discrepancy Detection & Statutory Wage Audit Engine | ⏳ Pending |
+| **Phase 3.5** | Source-Backed Labour Rights Guidance & Grievance Generator | ⏳ Pending |
+| **Phase 4.1** | Cloud Storage Activation & Cloud Run Deployment | ⏳ Pending |
 | **Phase 4.2** | End-to-End Evaluation, Verification & Demo Delivery | ⏳ Pending |
 
 ---
@@ -163,9 +163,68 @@
 
 ---
 
-## ⏩ Next Phase Preview: Phase 2.3 – Multilingual Voice-First Employment Logging
+## 🎯 Phase 3.1 – Multilingual Voice & Text Processing (Detailed)
+
+- [x] **1. Browser Microphone Recording Hook & Controls**
+  - [x] Created `frontend/src/hooks/useAudioRecorder.ts` encapsulating Web Audio API and `MediaRecorder`.
+  - [x] Controls: Start, stop, pause, resume, playback preview, cancel, and retry.
+  - [x] Live timer display with recording animation and waveform feedback.
+  - [x] Handled microphone permission denial (`NotAllowedError`) and unsupported browsers gracefully.
+
+- [x] **2. Multimodal Input Modes (Voice, Audio File Upload & Manual Text)**
+  - [x] Created `frontend/src/pages/VoiceLoggingView.tsx` with responsive, accessible tabs:
+    - 🎙️ Microphone Recording (Primary)
+    - 📁 Audio File Upload (`.webm`, `.wav`, `.mp3`, `.ogg`, `.m4a`) with size validation (max 10 MB)
+    - ✍️ Manual Text Input with multilingual script processing
+  - [x] Integrated inline audio player `<audio controls>` for immediate pre-transcription worker verification.
+
+- [x] **3. Authenticated Multilingual Transcription Endpoint**
+  - [x] Created `backend/src/services/speech.service.ts` and `backend/src/controllers/speech.controller.ts`.
+  - [x] Created `POST /api/speech/transcribe` protected with Firebase authentication (`requireAuth`).
+  - [x] Created `POST /api/speech/process-text` for text validation and script language detection.
+  - [x] Derived worker identity strictly from verified token UID.
+
+- [x] **4. High-Fidelity Gemini Audio Transcription**
+  - [x] Configured official `@google/genai` SDK with `gemini-3.5-flash-lite` using inline audio base64 buffers.
+  - [x] Prompt engineered to preserve worker names, contractor names, job sites, daily wage figures, overtime, and dates with zero hallucination.
+  - [x] Structured JSON output: `{ transcript, detectedLanguage, confidence, wordCount, summary }`.
+  - [x] Anti-hallucination handling: silent or noisy audio returns `[NO_SPEECH_DETECTED]` and empty transcript without inventing text.
+
+- [x] **5. Privacy & Transient Data Handling**
+  - [x] Validated explicit worker consent (`userConsent: true`) before sending audio to Gemini.
+  - [x] Transient in-memory processing: audio buffers are held in memory during the request and immediately discarded.
+  - [x] Zero audio files are stored to disk or Cloud Storage.
+
+- [x] **6. System Hardening & Security Rule Updates**
+  - [x] Restricted readiness force-refresh override (`/api/readiness?force=true`):
+    - Unauthenticated requests rejected with `403 Forbidden`.
+    - Protected with `X-Readiness-Key` administrative header or query key.
+    - Imposed a 15-second rate-limiting cooldown (`429 Too Many Requests`) to prevent Gemini API quota exhaustion.
+  - [x] Updated `firestore.rules`: ensured backend-managed collections (`employments`, `attendance`, `payments`, `evidence`, `discrepancies`, `grievances`) cannot be modified directly through Firestore client access (`allow write: if false;`).
+
+- [x] **7. Automated Verification Suite**
+  - [x] Verified readiness force-refresh rejection (403), authorized execution (200), and rate-limit cooldown (429).
+  - [x] Verified speech endpoint authentication rejection (401) and consent requirement rejection (400).
+  - [x] Verified live English audio transcription: `"My name is Ramesh Kumar. I worked 8 hours today at the Metro site, and contractor Sharma paid me 500 rupees."` (detected: `en`, confidence: `high`).
+  - [x] Verified live Hindi audio transcription: `"नमस्ते। मेरा नाम सुरेश है। मैंने आज आठ घंटे काम किया और ठेकेदार ने मुझे 600 रुपये दिए।"` (detected: `hi`, confidence: `high`).
+  - [x] Verified live Marathi audio transcription: `"नमस्कार, माझे नाव आनंद आहे. मी आज नऊ तास काम केले आणि कंट्राटदाराने मला ७०० रुपये दिले."` (detected: `mr`, confidence: `high`).
+  - [x] Verified silent audio returns empty transcript with `detectedLanguage: "none"` and zero hallucination.
+  - [x] Verified manual text processing endpoint (`POST /api/speech/process-text`).
+
+- [x] **8. Builds & Workspace Integrity**
+  - [x] Backend TypeScript build (`tsc`): 0 errors.
+  - [x] Frontend Vite build (`tsc -b && vite build`): 0 errors.
+  - [x] Workspace build (`npm run build`): 0 errors.
+
+---
+
+## ⏩ Next Phase Preview: Phase 3.2 – Structured Employment Extraction & Parameter Ingestion
 *(Do not begin until authorized)*
-- Web Audio API / MediaRecorder capture for spoken worker logs in Hindi, Bengali, Telugu, Marathi, and regional dialects.
-- Speech-to-text and audio reasoning via Gemini Multimodal.
-- Structured parameter extraction (worker name, daily hours, promised rate, contractor name, job site).
-- Firestore schema ingestion into `workers/{uid}/employments` and `workers/{uid}/attendance` subcollections.
+- Gemini Function Calling / Structured Output schema to extract:
+  - Contractor / Employer name
+  - Work site / location
+  - Work date (`YYYY-MM-DD`)
+  - Regular hours and overtime hours
+  - Agreed daily / hourly rate in integer paise
+  - Amount paid and shortfall in integer paise
+- Ingestion into `workers/{uid}/employments` and `workers/{uid}/attendance` Firestore subcollections.

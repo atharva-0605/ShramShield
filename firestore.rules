@@ -12,34 +12,40 @@ service cloud.firestore {
       // Worker can only read/write their own profile
       allow read, write: if request.auth != null && request.auth.uid == userId;
 
-      // 1. Employment and Employer records
+      // 1. Employment and Employer records (read-only for client; managed securely via backend repository)
       match /employments/{employmentId} {
-        allow read, write: if request.auth != null && request.auth.uid == userId;
+        allow read: if request.auth != null && request.auth.uid == userId;
+        allow write: if false;
       }
 
-      // 2. Attendance and working hours records
+      // 2. Attendance and working hours records (read-only for client; managed securely via backend repository)
       match /attendance/{attendanceId} {
-        allow read, write: if request.auth != null && request.auth.uid == userId;
+        allow read: if request.auth != null && request.auth.uid == userId;
+        allow write: if false;
       }
 
-      // 3. Wage agreements and payment records
+      // 3. Wage agreements and payment records (read-only for client; managed securely via backend repository)
       match /payments/{paymentId} {
-        allow read, write: if request.auth != null && request.auth.uid == userId;
+        allow read: if request.auth != null && request.auth.uid == userId;
+        allow write: if false;
       }
 
-      // 4. Evidence metadata and extracted information
+      // 4. Evidence metadata and extracted information (read-only for client; managed securely via backend repository)
       match /evidence/{evidenceId} {
-        allow read, write: if request.auth != null && request.auth.uid == userId;
+        allow read: if request.auth != null && request.auth.uid == userId;
+        allow write: if false;
       }
 
-      // 5. Wage discrepancies and statutory violation alerts
+      // 5. Wage discrepancies and statutory violation alerts (read-only for client; managed securely via backend repository)
       match /discrepancies/{discrepancyId} {
-        allow read, write: if request.auth != null && request.auth.uid == userId;
+        allow read: if request.auth != null && request.auth.uid == userId;
+        allow write: if false;
       }
 
-      // 6. Formal grievance reports and legal petitions
+      // 6. Formal grievance reports and legal petitions (read-only for client; managed securely via backend repository)
       match /grievances/{grievanceId} {
-        allow read, write: if request.auth != null && request.auth.uid == userId;
+        allow read: if request.auth != null && request.auth.uid == userId;
+        allow write: if false;
       }
     }
   }

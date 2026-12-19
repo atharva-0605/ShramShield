@@ -4,6 +4,7 @@ import { config } from './config';
 import healthRoutes from './routes/health.routes';
 import readinessRoutes from './routes/readiness.routes';
 import workerRoutes from './routes/worker.routes';
+import speechRoutes from './routes/speech.routes';
 import { errorHandler } from './middlewares/errorHandler';
 
 const app: Application = express();
@@ -15,13 +16,14 @@ app.use(
     credentials: true,
   })
 );
-app.use(express.json());
-app.use(express.urlencoded({ extended: true }));
+app.use(express.json({ limit: '15mb' }));
+app.use(express.urlencoded({ extended: true, limit: '15mb' }));
 
 // Routes
 app.use('/api', healthRoutes);
 app.use('/api', readinessRoutes);
 app.use('/api/worker', workerRoutes);
+app.use('/api/speech', speechRoutes);
 
 // Root route
 app.get('/', (_req: Request, res: Response) => {
@@ -32,6 +34,8 @@ app.get('/', (_req: Request, res: Response) => {
       health: '/api/health',
       readiness: '/api/readiness',
       workerProfile: '/api/worker/profile',
+      speechTranscription: '/api/speech/transcribe',
+      speechProcessText: '/api/speech/process-text',
     },
   });
 });

@@ -7,6 +7,7 @@ import { ForgotPasswordView } from './pages/ForgotPasswordView';
 import { ProfileView } from './pages/ProfileView';
 import { DashboardView } from './pages/DashboardView';
 import { DiagnosticsView } from './pages/DiagnosticsView';
+import { VoiceLoggingView } from './pages/VoiceLoggingView';
 import { Shield, Loader2 } from 'lucide-react';
 
 const AppContent: React.FC = () => {
@@ -15,7 +16,7 @@ const AppContent: React.FC = () => {
   // Parse view from URL hash or default based on auth state
   const getViewFromHash = (): string => {
     const hash = window.location.hash.replace('#/', '').replace('#', '');
-    if (['login', 'register', 'forgot-password', 'profile', 'dashboard', 'diagnostics'].includes(hash)) {
+    if (['login', 'register', 'forgot-password', 'profile', 'dashboard', 'diagnostics', 'voice-log'].includes(hash)) {
       return hash;
     }
     return user ? 'dashboard' : 'login';
@@ -41,7 +42,7 @@ const AppContent: React.FC = () => {
   // Auth routing enforcement
   useEffect(() => {
     if (!loading) {
-      if (!user && (currentView === 'dashboard' || currentView === 'profile')) {
+      if (!user && (currentView === 'dashboard' || currentView === 'profile' || currentView === 'voice-log')) {
         navigateTo('login');
       } else if (user && (currentView === 'login' || currentView === 'register')) {
         navigateTo('dashboard');
@@ -80,6 +81,7 @@ const AppContent: React.FC = () => {
           {currentView === 'forgot-password' && <ForgotPasswordView onNavigate={navigateTo} />}
           {currentView === 'profile' && <ProfileView onNavigate={navigateTo} />}
           {currentView === 'dashboard' && <DashboardView onNavigate={navigateTo} />}
+          {currentView === 'voice-log' && <VoiceLoggingView />}
           {currentView === 'diagnostics' && <DiagnosticsView onNavigate={navigateTo} />}
         </main>
       </div>
@@ -94,9 +96,9 @@ const AppContent: React.FC = () => {
             <span>Google Gemini 4 Sprints</span>
           </div>
           <div className="flex items-center gap-4">
-            <span>Phase 2.1: Authentication & Worker Identity</span>
+            <span>Phase 3.1: Multilingual Voice & Text Processing</span>
             <span>•</span>
-            <span>AES & Firebase Auth Verified</span>
+            <span>Gemini Multimodal Verified</span>
           </div>
         </div>
       </footer>

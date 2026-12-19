@@ -47,12 +47,13 @@ ShramShield/
 ├── backend/                  # Node.js + Express + TypeScript API
 │   ├── src/
 │   │   ├── config/           # Environment & server configurations
-│   │   ├── controllers/      # Request handlers (e.g., health)
-│   │   ├── middlewares/      # Error handling & CORS
+│   │   ├── controllers/      # Health, readiness, worker profile & speech controllers
+│   │   ├── middlewares/      # Error handling, CORS & Firebase auth middleware
+│   │   ├── repositories/     # Strongly-typed Firestore subcollection repositories
 │   │   ├── routes/           # Express API route declarations
-│   │   ├── services/         # Business logic & AI clients (upcoming)
-│   │   ├── types/            # Shared backend TypeScript types
-│   │   ├── utils/            # Helper functions
+│   │   ├── services/         # Gemini AI, Firebase Admin, worker profile & speech services
+│   │   ├── types/            # Shared backend TypeScript types (auth, schema, speech)
+│   │   ├── utils/            # Currency formatting & date validation helpers
 │   │   └── index.ts          # Server entry point
 │   ├── .env.example          # Backend environment variables template
 │   ├── package.json          # Backend dependencies & scripts
@@ -65,13 +66,13 @@ ShramShield/
 │   │   ├── components/       # Reusable components
 │   │   │   ├── common/       # Buttons, cards, modals, alerts
 │   │   │   └── layout/       # Navbar, footer, layout wrappers
-│   │   ├── context/          # State management providers
-│   │   ├── hooks/            # Custom React hooks
-│   │   ├── pages/            # View pages
-│   │   ├── services/         # API integration services
+│   │   ├── context/          # React AuthContext provider
+│   │   ├── hooks/            # Custom hooks (useAudioRecorder)
+│   │   ├── pages/            # Views (Dashboard, VoiceLog, Profile, Auth, Diagnostics)
+│   │   ├── services/         # Client services (auth, profile, speech, firebase)
 │   │   ├── types/            # Frontend TypeScript types
 │   │   ├── utils/            # Client utility functions
-│   │   ├── App.tsx           # Application root component
+│   │   ├── App.tsx           # Root router & application layout
 │   │   ├── main.tsx          # React DOM mounting entry
 │   │   └── index.css         # Tailwind CSS styling entry
 │   ├── .env.example          # Frontend environment variables template
@@ -80,6 +81,8 @@ ShramShield/
 │   ├── tsconfig.json         # TypeScript configuration
 │   ├── vite.config.ts        # Vite configuration with Tailwind & proxy
 │   └── README.md             # Frontend setup guide
+├── firestore.rules           # Restrictive Firestore security rules
+├── firestore.indexes.json    # Composite query indexes for subcollections
 ├── .gitignore                # Global git ignore rules
 ├── package.json              # Workspace-level orchestration scripts
 ├── task.md                   # Phase-wise roadmap and task tracker
@@ -304,11 +307,59 @@ workers/
    Every record tracks its verification lifecycle:
    `unverified` ➔ `voice_logged` ➔ `ocr_extracted` ➔ `contractor_acknowledged` ➔ `disputed` ➔ `verified`.
 
-4. **Security Rules & Cross-Worker Isolation**:
-   `firestore.rules` enforces that requests are authenticated and that `request.auth.uid == userId` for reading or writing any document in `workers/{userId}` or any of its subcollections. Unmatched accesses or unauthenticated requests are denied by default.
+4. **Security Rules & Client-Side Write Disablement**:
+   `firestore.rules` enforces that requests are authenticated and that `request.auth.uid == userId` for reading any worker document or subcollection. All worker subcollections (`employments`, `attendance`, `payments`, `evidence`, `discrepancies`, `grievances`) have client writes disabled (`allow write: if false;`), ensuring that all data mutations are performed strictly through backend Admin SDK repositories with schema validation and business authorization.
 
 5. **Composite Query Indexes**:
    Pre-configured in `firestore.indexes.json` for common chronological queries (e.g., querying attendance by `date DESC`, payments by `paymentDate DESC`, employments by `status` and `createdAt DESC`).
+
+---
+
+## 🎙️ Multilingual Voice & Speech Processing Architecture (Phase 3.1)
+
+Phase 3.1 implements an end-to-end multilingual audio recording and transcription pipeline designed for informal and migrant workers.
+
+### Architecture Highlights
+
+1. **Browser Recording Hook (`useAudioRecorder`)**:
+   - Built on standard HTML5 `MediaRecorder` and Web Audio APIs.
+   - Provides start, pause, resume, stop, playback preview, cancel, and retry capabilities.
+   - Visual waveform/timer feedback and comprehensive error handling for microphone permission denial (`NotAllowedError`) or unsupported mobile browsers.
+
+2. **Multimodal Input Support**:
+   - **Voice Recording (Primary)**: Mobile-optimized large microphone button with live recording timer.
+   - **Audio File Upload**: Supports `.webm`, `.wav`, `.mp3`, `.ogg`, `.m4a` up to 10 MB and 180 seconds.
+   - **Manual Text Input**: Allows direct text entry with script detection and validation for workers preferring typing.
+
+3. **Gemini API Multilingual Speech Transcription**:
+   - **Model**: `gemini-3.5-flash-lite` via the official `@google/genai` SDK.
+   - **Input**: Inline base64-encoded audio buffers (`audio/wav`, `audio/mp3`, `audio/webm`).
+   - **Languages Supported**: English (`en`), Hindi (`hi`), Marathi (`mr`), and mixed code-switching speech.
+   - **Entity Preservation**: Specifically engineered prompt instructions preserve worker names, contractor names, work sites, calendar dates, daily rates, and overtime hours verbatim.
+   - **Anti-Hallucination Guarantees**: Silent, low-energy, or unintelligible audio returns `[NO_SPEECH_DETECTED]` and an empty transcript, preventing invented information.
+   - **Structured Response**:
+     ```json
+     {
+       "transcript": "My name is Ramesh Kumar. I worked 8 hours today at the Metro site...",
+       "detectedLanguage": "en",
+       "confidence": "high",
+       "wordCount": 18,
+       "summary": "Employment report by Ramesh Kumar"
+     }
+     ```
+
+4. **Privacy & Zero Persistent Audio Storage**:
+   - Worker consent is explicitly mandated via checkbox (`userConsent: true`) before audio processing.
+   - All audio data is transient and held strictly in memory during the request.
+   - No audio files are ever written to disk or uploaded to cloud storage buckets.
+
+5. **API Endpoints**:
+   - `POST /api/speech/transcribe` *(Protected by Firebase ID token)*: Validates consent, MIME type, size, and duration; transcribes audio with Gemini.
+   - `POST /api/speech/process-text` *(Protected by Firebase ID token)*: Processes and analyzes manual text input with script language detection.
+
+6. **Readiness Endpoint Hardening & Rate-Limiting**:
+   - The force-refresh override `GET /api/readiness?force=true` is protected by `X-Readiness-Key` / query key (returns `403 Forbidden` for unauthenticated calls).
+   - Enforces a 15-second rate-limiting cooldown (`429 Too Many Requests`) to prevent abuse and protect Gemini API quotas.
 
 ---
 
@@ -319,13 +370,14 @@ Track live phase-by-phase implementation progress in [task.md](file:///c:/Users/
 - [x] **Phase 1.1**: Project Initialization & Environment Setup
 - [x] **Phase 1.2**: Gemini API & Firebase Connectivity
 - [x] **Phase 2.1**: Firebase Authentication & Worker Profile
-- [x] **Phase 2.2**: Firestore Database Schema & Secure Data Management *(Completed)*
-- [ ] **Phase 2.3**: Multilingual Voice-First Employment Log Module
-- [ ] **Phase 2.4**: Multimodal Evidence Extraction with Gemini Vision
-- [ ] **Phase 2.5**: Wage Discrepancy Detection Engine
-- [ ] **Phase 3.1**: Source-Backed Labour Rights Guidance (Gemini File Search)
-- [ ] **Phase 3.2**: Automated Grievance Report Generator & Legal Export
-- [ ] **Phase 4.1**: Cloud Run Deployment & End-to-End Evaluation
+- [x] **Phase 2.2**: Firestore Database Schema & Secure Data Management
+- [x] **Phase 3.1**: Multilingual Voice & Text Processing *(Completed)*
+- [ ] **Phase 3.2**: Structured Employment Extraction & Parameter Ingestion
+- [ ] **Phase 3.3**: Multimodal Evidence Extraction (Gemini Vision)
+- [ ] **Phase 3.4**: Wage Discrepancy Detection & Statutory Wage Audit Engine
+- [ ] **Phase 3.5**: Source-Backed Labour Rights Guidance & Grievance Generator
+- [ ] **Phase 4.1**: Cloud Storage Activation & Cloud Run Deployment
+- [ ] **Phase 4.2**: End-to-End Evaluation, Verification & Demo Delivery
 
 ---
 

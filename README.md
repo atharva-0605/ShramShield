@@ -158,12 +158,43 @@ npm run dev
 
 ---
 
-## 🔌 API Endpoints (Phase 1.1)
+## 🔌 API Endpoints
 
 | Method | Endpoint | Description |
 | :--- | :--- | :--- |
 | `GET` | `/` | API service introduction and status |
 | `GET` | `/api/health` | Service health status, version, and uptime |
+| `GET` | `/api/readiness` | Safe service readiness check for Gemini API, Firestore, and Cloud Storage |
+
+---
+
+## 🔐 Firebase Setup Guide (When Configuring Firebase)
+
+1. **Create Firebase Project:** Go to the [Firebase Console](https://console.firebase.google.com/) and create a project named `shramshield-ai`.
+2. **Enable Firestore & Cloud Storage:**
+   - In Firestore Database, click **Create database** (start in test mode or with security rules).
+   - In Storage, click **Get started** to provision the cloud storage bucket.
+3. **Generate Backend Service Account:**
+   - In Project Settings > **Service accounts**, click **Generate new private key**.
+   - Open the downloaded JSON and copy the values into `backend/.env`:
+     ```env
+     FIREBASE_PROJECT_ID="your-project-id"
+     FIREBASE_CLIENT_EMAIL="firebase-adminsdk-...@your-project-id.iam.gserviceaccount.com"
+     FIREBASE_PRIVATE_KEY="-----BEGIN PRIVATE KEY-----\n...\n-----END PRIVATE KEY-----\n"
+     FIREBASE_STORAGE_BUCKET="your-project-id.appspot.com"
+     ```
+4. **Configure Frontend Client SDK:**
+   - In Project Settings > **General** > **Your apps**, create a Web app (`</>`).
+   - Copy the configuration object values into `frontend/.env`:
+     ```env
+     VITE_FIREBASE_API_KEY="AIzaSy..."
+     VITE_FIREBASE_AUTH_DOMAIN="your-project-id.firebaseapp.com"
+     VITE_FIREBASE_PROJECT_ID="your-project-id"
+     VITE_FIREBASE_STORAGE_BUCKET="your-project-id.appspot.com"
+     VITE_FIREBASE_MESSAGING_SENDER_ID="..."
+     VITE_FIREBASE_APP_ID="1:...:web:..."
+     ```
+5. **Verify:** Visit `http://localhost:5000/api/readiness` or the frontend dashboard to see all badges turn green!
 
 ---
 
@@ -171,8 +202,8 @@ npm run dev
 
 Track live phase-by-phase implementation progress in [task.md](file:///c:/Users/DELL/Desktop/ShramShield/task.md).
 
-- [x] **Phase 1.1**: Project Initialization & Environment Setup *(Current)*
-- [ ] **Phase 1.2**: Data Schema & Firebase Infrastructure Setup
+- [x] **Phase 1.1**: Project Initialization & Environment Setup
+- [x] **Phase 1.2**: Gemini API & Firebase Connectivity *(Current)*
 - [ ] **Phase 2.1**: Multilingual Voice-First Employment Log Module
 - [ ] **Phase 2.2**: Multimodal Evidence Extraction with Gemini Vision
 - [ ] **Phase 2.3**: Wage Discrepancy Detection Engine

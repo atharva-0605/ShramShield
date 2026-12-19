@@ -2,7 +2,32 @@ import { Request, Response } from 'express';
 import { geminiService } from '../services/gemini.service';
 import { firebaseAdminService } from '../services/firebaseAdmin.service';
 
-export const getReadinessStatus = async (_req: Request, res: Response): Promise<void> => {
+interface CachedReadiness {
+  payload: any;
+  statusCode: number;
+  timestampMs: number;
+}
+
+// In-memory cache for readiness checks (60 seconds TTL) to prevent expensive Gemini API rate limit exhaustion
+const CACHE_TTL_MS = 60 * 1000;
+let cachedReadiness: CachedReadiness | null = null;
+
+export const getReadinessStatus = async (req: Request, res: Response): Promise<void> => {
+  const forceRefresh = req.query.force === 'true';
+  const now = Date.now();
+
+  // Return cached result if valid and not forced
+  if (!forceRefresh && cachedReadiness && now - cachedReadiness.timestampMs < CACHE_TTL_MS) {
+    const ageMs = now - cachedReadiness.timestampMs;
+    res.status(cachedReadiness.statusCode).json({
+      ...cachedReadiness.payload,
+      cached: true,
+      cacheAgeMs: ageMs,
+      cacheTtlMs: CACHE_TTL_MS,
+    });
+    return;
+  }
+
   const timestamp = new Date().toISOString();
 
   // Test Gemini API connectivity
@@ -22,6 +47,7 @@ export const getReadinessStatus = async (_req: Request, res: Response): Promise<
     service: 'ShramShield AI Readiness API',
     version: '0.1.0',
     timestamp,
+    cached: false,
     services: {
       gemini: {
         configured: geminiService.isConfigured(),
@@ -68,5 +94,14 @@ export const getReadinessStatus = async (_req: Request, res: Response): Promise<
     },
   };
 
-  res.status(overallReady ? 200 : 503).json(responsePayload);
+  const statusCode = overallReady ? 200 : 503;
+
+  // Update in-memory cache
+  cachedReadiness = {
+    payload: responsePayload,
+    statusCode,
+    timestampMs: now,
+  };
+
+  res.status(statusCode).json(responsePayload);
 };

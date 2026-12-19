@@ -1,7 +1,7 @@
 # ShramShield AI – Development Task & Phase Tracker
 > **Project:** AI-powered wage protection platform for informal and migrant workers  
 > **Event:** Google Gemini 4 Sprints  
-> **Current Status:** Phase 2.1 Completed  
+> **Current Status:** Phase 2.2 Completed  
 
 ---
 
@@ -12,9 +12,10 @@
 | **Phase 1.1** | Project Initialization & Environment Setup | ✅ **COMPLETED** |
 | **Phase 1.2** | Gemini API & Firebase Connectivity | ✅ **COMPLETED** |
 | **Phase 2.1** | Firebase Authentication & Worker Profile | ✅ **COMPLETED** |
-| **Phase 2.2** | Multilingual Voice-First Employment Logging | ⏳ Pending |
-| **Phase 2.3** | Multimodal Evidence Extraction (Gemini Vision) | ⏳ Pending |
-| **Phase 2.4** | Wage Discrepancy Detection & Wage Audit Engine | ⏳ Pending |
+| **Phase 2.2** | Firestore Database Schema & Secure Data Management | ✅ **COMPLETED** |
+| **Phase 2.3** | Multilingual Voice-First Employment Logging | ⏳ Pending |
+| **Phase 2.4** | Multimodal Evidence Extraction (Gemini Vision) | ⏳ Pending |
+| **Phase 2.5** | Wage Discrepancy Detection & Wage Audit Engine | ⏳ Pending |
 | **Phase 3.1** | Source-Backed Labour Rights Guidance (Gemini File Search) | ⏳ Pending |
 | **Phase 3.2** | Formal Grievance Report Generator & Export | ⏳ Pending |
 | **Phase 4.1** | Google Cloud Run Containerization & Deployment | ⏳ Pending |
@@ -113,9 +114,58 @@
 
 ---
 
-## ⏩ Next Phase Preview: Phase 2.2 – Multilingual Voice-First Employment Logging
+## 🎯 Phase 2.2 – Firestore Database Schema & Secure Data Management (Detailed)
+
+- [x] **1. Strongly Typed Firestore Domain Schemas**
+  - [x] Created `backend/src/types/schema.types.ts` defining all domain models, enums, and repository contract interfaces.
+  - [x] **Worker Profile (`workers/{uid}`)**: Core identity and profile fields.
+  - [x] **Employment Records (`employments`)**: Employer/contractor details, wage types (`daily`, `hourly`, `piece_rate`, `monthly`), agreed rate in paise, work site, and employment status.
+  - [x] **Attendance & Working Hours (`attendance`)**: Date (`YYYY-MM-DD`), check-in/out times, normal hours, overtime hours, total hours, shift type, and attendance status.
+  - [x] **Wage Agreements & Payments (`payments`)**: Payment date, period start/end, amount due/paid in paise, shortfall in paise, payment mode, transaction references, and payment status.
+  - [x] **Evidence Metadata (`evidence`)**: File name, MIME type, size, SHA-256 hash, evidence type, inline base64 / storage URI, extracted fields, confidence score, and verification status.
+  - [x] **Wage Discrepancies & Alerts (`discrepancies`)**: Discrepancy type (underpayment, unpaid overtime, illegal deduction, delayed payment, minimum wage violation), claimed shortfall in paise, severity, statutory references, and status.
+  - [x] **Grievance Reports (`grievances`)**: Target authority (Labour Commissioner, DLSA, Trade Union), complaint subject/narrative, total claim in paise, evidence references, and status tracking.
+
+- [x] **2. Monetary Integer Paise Standard & Date Validation**
+  - [x] Implemented `rupeesToPaise`, `paiseToRupees`, and `formatPaiseAsRupees` utility helpers.
+  - [x] Stored all financial values as integer paise (1 INR = 100 paise) to prevent floating-point rounding errors in statutory wage calculations.
+  - [x] Implemented `isValidISODate` validating calendar dates strictly as `YYYY-MM-DD`.
+
+- [x] **3. Worker-Centric Subcollection Repository Utilities**
+  - [x] Created `backend/src/repositories/firestore.repository.ts` with `BaseSubcollectionRepository<T>`.
+  - [x] Strict subcollection scoping under `workers/{workerUid}/{subcollectionName}/{docId}` for all 6 entities.
+  - [x] Implemented type-safe CRUD operations (`create`, `getById`, `update`, `delete`, `list`).
+  - [x] Implemented cursor-based pagination (`limit`, `startAfterId`) and sorting (`orderBy`, `orderDirection`).
+  - [x] Added domain-specific input validation rejecting negative hours, negative amounts, invalid dates, and invalid enums.
+
+- [x] **4. Restrictive Security Rules & Firestore Indexes**
+  - [x] Created `firestore.rules` enforcing that only authenticated requests matching `request.auth.uid == userId` can read or write documents under `workers/{userId}` and all nested subcollections.
+  - [x] Created `firestore.indexes.json` with composite indexes for chronological sorting and filtered queries across employments, attendance, payments, discrepancies, and grievances.
+
+- [x] **5. Gemini API Protection & Readiness Rate-Limiting**
+  - [x] Updated `backend/src/controllers/readiness.controller.ts` with an in-memory 60-second TTL cache (`CACHE_TTL_MS = 60000`).
+  - [x] Added `?force=true` query parameter support for on-demand live re-verification.
+  - [x] Prevents rapid frontend dashboard reloads or health probes from consuming Gemini API quota.
+
+- [x] **6. Automated Verification & Cross-Worker Isolation**
+  - [x] Executed automated verification script against live Firestore:
+    - Verified integer paise conversion and ISO date validation.
+    - Verified readiness endpoint 60s cache hit (~1.8s second call returned cached result).
+    - Verified input validation rejections for malformed records.
+    - Verified full CRUD operations across all 6 subcollections for Worker A.
+    - Verified cross-worker data isolation: Worker B cannot read, list, or mutate Worker A's subcollection records.
+    - Cleanly deleted all temporary test records from Firestore.
+
+- [x] **7. Workspace Build Verification**
+  - [x] Verified backend TypeScript compilation (`tsc`): 0 errors.
+  - [x] Verified frontend build (`tsc -b && vite build`): 0 errors.
+  - [x] Verified workspace build (`npm run build`): 0 errors.
+
+---
+
+## ⏩ Next Phase Preview: Phase 2.3 – Multilingual Voice-First Employment Logging
 *(Do not begin until authorized)*
 - Web Audio API / MediaRecorder capture for spoken worker logs in Hindi, Bengali, Telugu, Marathi, and regional dialects.
 - Speech-to-text and audio reasoning via Gemini Multimodal.
 - Structured parameter extraction (worker name, daily hours, promised rate, contractor name, job site).
-- Firestore schema ingestion into `work_logs` collection.
+- Firestore schema ingestion into `workers/{uid}/employments` and `workers/{uid}/attendance` subcollections.

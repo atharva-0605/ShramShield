@@ -269,16 +269,60 @@ npm run dev
 
 ---
 
+## 🗄️ Firestore Database Architecture & Security
+
+All worker-owned data is strictly partitioned under the `workers/{uid}` document hierarchy to guarantee complete multi-tenant isolation, predictable indexing, and direct authorization via Firebase Security Rules and backend token validation.
+
+### Collection & Subcollection Hierarchy
+
+```text
+workers/
+└── {workerUid}/                          # Worker Profile Document
+    ├── employments/                      # Employment & Contractor Records
+    │   └── {employmentId}
+    ├── attendance/                       # Daily Attendance & Hours Logged
+    │   └── {attendanceId}
+    ├── payments/                         # Wage Agreements & Payment Records
+    │   └── {paymentId}
+    ├── evidence/                         # Extracted Evidence & Document Metadata
+    │   └── {evidenceId}
+    ├── discrepancies/                    # Wage Discrepancy Alerts & Audits
+    │   └── {discrepancyId}
+    └── grievances/                       # Formal Legal Grievance Filings
+        └── {grievanceId}
+```
+
+### Key Schema Design Principles
+
+1. **Integer Paise Standard**:
+   All monetary amounts (`agreedRatePaise`, `regularPayPaise`, `overtimePayPaise`, `amountDuePaise`, `amountPaidPaise`, `shortfallPaise`, `totalClaimPaise`) are strictly stored as 64-bit integer paise (1 INR = 100 paise). This eliminates IEEE-754 floating-point rounding anomalies during complex wage calculations, overtime adjustments, and legal claims.
+
+2. **Explicit Calendar Dates**:
+   All business dates (`startDate`, `endDate`, `date`, `paymentDate`) use the ISO format `YYYY-MM-DD` validated via regex, keeping date filtering and sorting strictly deterministic across regional timezones.
+
+3. **Record Verification Pipeline**:
+   Every record tracks its verification lifecycle:
+   `unverified` ➔ `voice_logged` ➔ `ocr_extracted` ➔ `contractor_acknowledged` ➔ `disputed` ➔ `verified`.
+
+4. **Security Rules & Cross-Worker Isolation**:
+   `firestore.rules` enforces that requests are authenticated and that `request.auth.uid == userId` for reading or writing any document in `workers/{userId}` or any of its subcollections. Unmatched accesses or unauthenticated requests are denied by default.
+
+5. **Composite Query Indexes**:
+   Pre-configured in `firestore.indexes.json` for common chronological queries (e.g., querying attendance by `date DESC`, payments by `paymentDate DESC`, employments by `status` and `createdAt DESC`).
+
+---
+
 ## 📜 Development Roadmap
 
 Track live phase-by-phase implementation progress in [task.md](file:///c:/Users/DELL/Desktop/ShramShield/task.md).
 
 - [x] **Phase 1.1**: Project Initialization & Environment Setup
 - [x] **Phase 1.2**: Gemini API & Firebase Connectivity
-- [x] **Phase 2.1**: Firebase Authentication & Worker Profile *(Completed)*
-- [ ] **Phase 2.2**: Multilingual Voice-First Employment Log Module
-- [ ] **Phase 2.3**: Multimodal Evidence Extraction with Gemini Vision
-- [ ] **Phase 2.4**: Wage Discrepancy Detection Engine
+- [x] **Phase 2.1**: Firebase Authentication & Worker Profile
+- [x] **Phase 2.2**: Firestore Database Schema & Secure Data Management *(Completed)*
+- [ ] **Phase 2.3**: Multilingual Voice-First Employment Log Module
+- [ ] **Phase 2.4**: Multimodal Evidence Extraction with Gemini Vision
+- [ ] **Phase 2.5**: Wage Discrepancy Detection Engine
 - [ ] **Phase 3.1**: Source-Backed Labour Rights Guidance (Gemini File Search)
 - [ ] **Phase 3.2**: Automated Grievance Report Generator & Legal Export
 - [ ] **Phase 4.1**: Cloud Run Deployment & End-to-End Evaluation

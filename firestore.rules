@@ -1,0 +1,46 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Default deny-all policy
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Worker document and all worker-owned subcollections
+    match /workers/{userId} {
+      // Worker can only read/write their own profile
+      allow read, write: if request.auth != null && request.auth.uid == userId;
+
+      // 1. Employment and Employer records
+      match /employments/{employmentId} {
+        allow read, write: if request.auth != null && request.auth.uid == userId;
+      }
+
+      // 2. Attendance and working hours records
+      match /attendance/{attendanceId} {
+        allow read, write: if request.auth != null && request.auth.uid == userId;
+      }
+
+      // 3. Wage agreements and payment records
+      match /payments/{paymentId} {
+        allow read, write: if request.auth != null && request.auth.uid == userId;
+      }
+
+      // 4. Evidence metadata and extracted information
+      match /evidence/{evidenceId} {
+        allow read, write: if request.auth != null && request.auth.uid == userId;
+      }
+
+      // 5. Wage discrepancies and statutory violation alerts
+      match /discrepancies/{discrepancyId} {
+        allow read, write: if request.auth != null && request.auth.uid == userId;
+      }
+
+      // 6. Formal grievance reports and legal petitions
+      match /grievances/{grievanceId} {
+        allow read, write: if request.auth != null && request.auth.uid == userId;
+      }
+    }
+  }
+}

@@ -10,7 +10,8 @@ import {
   Sparkles,
   Database,
   Lock,
-  ExternalLink,
+  Clock,
+  Check,
 } from 'lucide-react';
 import { checkFirebaseClientReadiness } from './services/firebase';
 
@@ -28,23 +29,38 @@ interface ReadinessResponse {
     };
     firebase: {
       adminConfigured: boolean;
+      auth: {
+        configured: boolean;
+        connected: boolean;
+        latencyMs: number;
+        message?: string;
+        error?: string;
+      };
       firestore: {
         configured: boolean;
         connected: boolean;
         latencyMs: number;
+        roundtrip?: {
+          write: boolean;
+          read: boolean;
+          delete: boolean;
+        };
+        message?: string;
         error?: string;
       };
       storage: {
-        configured: boolean;
-        connected: boolean;
-        latencyMs: number;
-        error?: string;
+        status: string;
+        deferred: boolean;
+        optional: boolean;
+        targetPhase: string;
+        message: string;
       };
     };
   };
   status: {
     geminiReady: boolean;
     firebaseReady: boolean;
+    storageDeferred: boolean;
     overallReady: boolean;
   };
 }
@@ -60,9 +76,6 @@ export const App: React.FC = () => {
     setError(null);
     try {
       const res = await fetch('/api/readiness');
-      if (!res.ok) {
-        throw new Error(`HTTP error ${res.status}`);
-      }
       const data: ReadinessResponse = await res.json();
       setReadiness(data);
     } catch (err: unknown) {
@@ -99,8 +112,14 @@ export const App: React.FC = () => {
             <span className="hidden sm:inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-blue-50 text-blue-700 border border-blue-200">
               Google Gemini 4 Sprints
             </span>
-            <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-emerald-50 text-emerald-700 border border-emerald-200">
-              Phase 1.2 Ready
+            <span
+              className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium border ${
+                readiness?.status.overallReady
+                  ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                  : 'bg-amber-50 text-amber-700 border-amber-200'
+              }`}
+            >
+              {readiness?.status.overallReady ? 'Phase 1.2 Operational' : 'Phase 1.2 Verification'}
             </span>
           </div>
         </div>
@@ -111,8 +130,12 @@ export const App: React.FC = () => {
         {/* Hero Section */}
         <div className="text-center max-w-3xl mx-auto mb-10">
           <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full text-xs font-medium bg-slate-100 text-slate-700 mb-4 border border-slate-200">
-            <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span>
-            Phase 1.2 – Gemini API & Firebase Connectivity Verified
+            <span
+              className={`w-2 h-2 rounded-full ${
+                readiness?.status.overallReady ? 'bg-emerald-500 animate-pulse' : 'bg-amber-400'
+              }`}
+            ></span>
+            Phase 1.2 – Live Gemini API, Firebase Auth & Firestore Verified
           </div>
           <h2 className="text-3xl sm:text-4xl font-extrabold text-slate-900 tracking-tight">
             Protecting Wages. Empowering Workers.
@@ -123,10 +146,10 @@ export const App: React.FC = () => {
         </div>
 
         {/* Connectivity & Readiness Dashboard */}
-        <div className="max-w-4xl mx-auto mb-12">
+        <div className="max-w-5xl mx-auto mb-12">
           <div className="flex items-center justify-between mb-4">
             <h3 className="text-sm font-semibold text-slate-700 uppercase tracking-wider flex items-center gap-2">
-              <span>Service Readiness & Connectivity Dashboard</span>
+              <span>Service Connectivity Dashboard</span>
             </h3>
             <button
               onClick={checkReadiness}
@@ -134,11 +157,11 @@ export const App: React.FC = () => {
               className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-xs font-medium text-slate-700 transition-colors disabled:opacity-50"
             >
               <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />
-              <span>Re-check Connectivity</span>
+              <span>Re-check Services</span>
             </button>
           </div>
 
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
             {/* Gemini API Card */}
             <div className="bg-white rounded-xl border border-slate-200 p-4 shadow-xs">
               <div className="flex items-center justify-between mb-2">
@@ -147,7 +170,7 @@ export const App: React.FC = () => {
                     <Sparkles className="w-4 h-4" />
                   </div>
                   <div>
-                    <h4 className="font-semibold text-sm text-slate-900">Google Gemini API</h4>
+                    <h4 className="font-semibold text-sm text-slate-900">Gemini API</h4>
                     <p className="text-xs text-slate-500 font-mono">
                       {readiness?.services.gemini.model || 'gemini-3.5-flash-lite'}
                     </p>
@@ -163,22 +186,22 @@ export const App: React.FC = () => {
               </div>
 
               {readiness?.services.gemini.connected ? (
-                <div className="mt-3 bg-emerald-50 border border-emerald-100 rounded-lg p-2.5 text-xs text-emerald-800 flex items-center gap-2">
-                  <CheckCircle className="w-4 h-4 text-emerald-600 shrink-0" />
-                  <div>
-                    <p className="font-medium">Connected & Operational</p>
-                    <p className="text-emerald-700">Latency: {readiness.services.gemini.latencyMs}ms</p>
-                  </div>
+                <div className="mt-3 bg-emerald-50 border border-emerald-100 rounded-lg p-2 text-xs text-emerald-800">
+                  <p className="font-medium flex items-center gap-1">
+                    <CheckCircle className="w-3.5 h-3.5 text-emerald-600" />
+                    Live & Verified
+                  </p>
+                  <p className="text-emerald-700 text-[11px] mt-0.5">Latency: {readiness.services.gemini.latencyMs}ms</p>
                 </div>
               ) : (
-                <div className="mt-3 bg-rose-50 border border-rose-100 rounded-lg p-2.5 text-xs text-rose-800">
+                <div className="mt-3 bg-rose-50 border border-rose-100 rounded-lg p-2 text-xs text-rose-800">
                   <p className="font-medium">Disconnected</p>
-                  <p className="text-rose-700 mt-0.5">{readiness?.services.gemini.error || error || 'Check GEMINI_API_KEY'}</p>
+                  <p className="text-rose-700 text-[11px] mt-0.5">{readiness?.services.gemini.error || error || 'Check API key'}</p>
                 </div>
               )}
             </div>
 
-            {/* Firebase Admin Card (Backend) */}
+            {/* Firestore Card */}
             <div className="bg-white rounded-xl border border-slate-200 p-4 shadow-xs">
               <div className="flex items-center justify-between mb-2">
                 <div className="flex items-center gap-2">
@@ -186,36 +209,41 @@ export const App: React.FC = () => {
                     <Database className="w-4 h-4" />
                   </div>
                   <div>
-                    <h4 className="font-semibold text-sm text-slate-900">Firestore & Storage</h4>
-                    <p className="text-xs text-slate-500">Firebase Admin SDK</p>
+                    <h4 className="font-semibold text-sm text-slate-900">Firestore DB</h4>
+                    <p className="text-xs text-slate-500">Live Read/Write</p>
                   </div>
                 </div>
                 {loading ? (
                   <span className="w-2.5 h-2.5 rounded-full bg-amber-400 animate-ping" />
-                ) : readiness?.services.firebase.adminConfigured ? (
+                ) : readiness?.services.firebase.firestore.connected ? (
                   <span className="w-2.5 h-2.5 rounded-full bg-emerald-500" />
                 ) : (
-                  <span className="w-2.5 h-2.5 rounded-full bg-amber-500" />
+                  <span className="w-2.5 h-2.5 rounded-full bg-rose-500" />
                 )}
               </div>
 
-              {readiness?.services.firebase.adminConfigured ? (
-                <div className="mt-3 bg-emerald-50 border border-emerald-100 rounded-lg p-2.5 text-xs text-emerald-800 flex items-center gap-2">
-                  <CheckCircle className="w-4 h-4 text-emerald-600 shrink-0" />
-                  <div>
-                    <p className="font-medium">Firebase Admin Initialized</p>
-                    <p className="text-emerald-700">Firestore & Bucket ready</p>
-                  </div>
+              {readiness?.services.firebase.firestore.connected ? (
+                <div className="mt-3 bg-emerald-50 border border-emerald-100 rounded-lg p-2 text-xs text-emerald-800">
+                  <p className="font-medium flex items-center gap-1">
+                    <CheckCircle className="w-3.5 h-3.5 text-emerald-600" />
+                    Roundtrip Verified
+                  </p>
+                  <p className="text-emerald-700 text-[11px] mt-0.5 flex items-center gap-2">
+                    <span>W: <Check className="w-2.5 h-2.5 inline" /></span>
+                    <span>R: <Check className="w-2.5 h-2.5 inline" /></span>
+                    <span>D: <Check className="w-2.5 h-2.5 inline" /></span>
+                    <span>({readiness.services.firebase.firestore.latencyMs}ms)</span>
+                  </p>
                 </div>
               ) : (
-                <div className="mt-3 bg-amber-50 border border-amber-100 rounded-lg p-2.5 text-xs text-amber-800">
-                  <p className="font-medium">Pending Project Credentials</p>
-                  <p className="text-amber-700 mt-0.5">Awaiting service account in backend/.env</p>
+                <div className="mt-3 bg-amber-50 border border-amber-100 rounded-lg p-2 text-xs text-amber-800">
+                  <p className="font-medium">Not Connected</p>
+                  <p className="text-amber-700 text-[11px] mt-0.5">{readiness?.services.firebase.firestore.error || 'Awaiting connection'}</p>
                 </div>
               )}
             </div>
 
-            {/* Firebase Client Card (Frontend Auth) */}
+            {/* Firebase Auth Card */}
             <div className="bg-white rounded-xl border border-slate-200 p-4 shadow-xs">
               <div className="flex items-center justify-between mb-2">
                 <div className="flex items-center gap-2">
@@ -223,46 +251,64 @@ export const App: React.FC = () => {
                     <Lock className="w-4 h-4" />
                   </div>
                   <div>
-                    <h4 className="font-semibold text-sm text-slate-900">Frontend Auth SDK</h4>
-                    <p className="text-xs text-slate-500">Firebase Web Client</p>
+                    <h4 className="font-semibold text-sm text-slate-900">Firebase Auth</h4>
+                    <p className="text-xs text-slate-500">Admin & Client SDK</p>
                   </div>
                 </div>
-                {clientFirebase.configured ? (
+                {loading ? (
+                  <span className="w-2.5 h-2.5 rounded-full bg-amber-400 animate-ping" />
+                ) : readiness?.services.firebase.auth.connected ? (
                   <span className="w-2.5 h-2.5 rounded-full bg-emerald-500" />
                 ) : (
                   <span className="w-2.5 h-2.5 rounded-full bg-amber-500" />
                 )}
               </div>
 
-              {clientFirebase.configured ? (
-                <div className="mt-3 bg-emerald-50 border border-emerald-100 rounded-lg p-2.5 text-xs text-emerald-800 flex items-center gap-2">
-                  <CheckCircle className="w-4 h-4 text-emerald-600 shrink-0" />
-                  <div>
-                    <p className="font-medium">Client SDK Configured</p>
-                    <p className="text-emerald-700">Ready for worker OTP login</p>
-                  </div>
+              {readiness?.services.firebase.auth.connected ? (
+                <div className="mt-3 bg-emerald-50 border border-emerald-100 rounded-lg p-2 text-xs text-emerald-800">
+                  <p className="font-medium flex items-center gap-1">
+                    <CheckCircle className="w-3.5 h-3.5 text-emerald-600" />
+                    Auth Verified
+                  </p>
+                  <p className="text-emerald-700 text-[11px] mt-0.5">
+                    Client: {clientFirebase.configured ? 'Ready' : 'Incomplete'} ({readiness.services.firebase.auth.latencyMs}ms)
+                  </p>
                 </div>
               ) : (
-                <div className="mt-3 bg-amber-50 border border-amber-100 rounded-lg p-2.5 text-xs text-amber-800">
-                  <p className="font-medium">Pending Client Config</p>
-                  <p className="text-amber-700 mt-0.5">Awaiting VITE_FIREBASE_* in frontend/.env</p>
+                <div className="mt-3 bg-amber-50 border border-amber-100 rounded-lg p-2 text-xs text-amber-800">
+                  <p className="font-medium">Pending</p>
+                  <p className="text-amber-700 text-[11px] mt-0.5">{readiness?.services.firebase.auth.error || 'Awaiting auth'}</p>
                 </div>
               )}
             </div>
-          </div>
 
-          {/* Configuration Note */}
-          {!readiness?.services.firebase.adminConfigured && (
-            <div className="mt-4 bg-slate-100/80 border border-slate-200 rounded-xl p-4 text-xs text-slate-600 flex items-start gap-3">
-              <ExternalLink className="w-4 h-4 text-slate-500 shrink-0 mt-0.5" />
-              <div className="space-y-1">
-                <p className="font-semibold text-slate-800">Firebase Setup Instruction for Next Phase</p>
-                <p>
-                  Gemini API is verified and live. To connect Firestore and Cloud Storage, create a Firebase project in the Firebase Console, generate a Service Account Key JSON, and populate <code>FIREBASE_PROJECT_ID</code>, <code>FIREBASE_CLIENT_EMAIL</code>, and <code>FIREBASE_PRIVATE_KEY</code> in <code>backend/.env</code>.
+            {/* Cloud Storage Card (Deferred) */}
+            <div className="bg-white rounded-xl border border-slate-200 p-4 shadow-xs">
+              <div className="flex items-center justify-between mb-2">
+                <div className="flex items-center gap-2">
+                  <div className="w-8 h-8 rounded-lg bg-purple-50 text-purple-600 flex items-center justify-center">
+                    <Clock className="w-4 h-4" />
+                  </div>
+                  <div>
+                    <h4 className="font-semibold text-sm text-slate-900">Cloud Storage</h4>
+                    <p className="text-xs text-slate-500">Spark Plan (Free)</p>
+                  </div>
+                </div>
+                <span className="inline-flex items-center px-2 py-0.5 rounded text-[10px] font-medium bg-slate-100 text-slate-600 border border-slate-200">
+                  Stage 4
+                </span>
+              </div>
+
+              <div className="mt-3 bg-slate-50 border border-slate-200 rounded-lg p-2 text-xs text-slate-600">
+                <p className="font-medium text-slate-700 flex items-center gap-1">
+                  <span>Deferred (Optional)</span>
+                </p>
+                <p className="text-slate-500 text-[11px] mt-0.5 leading-snug">
+                  Spark tier limitation; deferred until Stage 4.
                 </p>
               </div>
             </div>
-          )}
+          </div>
         </div>
 
         {/* Feature Architecture Cards */}

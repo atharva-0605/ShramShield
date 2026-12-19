@@ -34,15 +34,16 @@
   - [x] Implemented structured error handling without leaking credentials or API keys.
 
 - [x] **3. Gemini API Connectivity Verification**
-  - [x] Identified that Google AI Studio deprecated `gemini-2.5-flash` / `gemini-2.0-flash` for new users on this account and requires `gemini-3.5-flash-lite`.
+  - [x] Verified active Gemini model `gemini-3.5-flash-lite`.
   - [x] Executed real minimal ping request (`Ping! Respond with: PONG`) against `gemini-3.5-flash-lite`.
-  - [x] Confirmed successful response (`PONG`) with active latency (~950ms).
+  - [x] Confirmed successful response (`PONG`) with live latency (~518ms - 537ms).
 
 - [x] **4. Backend Firebase Admin SDK Integration**
-  - [x] Created `backend/src/services/firebaseAdmin.service.ts` using modern v14 modular sub-exports (`firebase-admin/app`, `firebase-admin/firestore`, `firebase-admin/storage`, `firebase-admin/auth`).
-  - [x] Added support for inline service account credentials or Application Default Credentials (ADC).
-  - [x] Implemented non-breaking graceful initialization if credentials are not yet populated.
-  - [x] Implemented safe connectivity test methods (`testFirestoreConnectivity()`, `testStorageConnectivity()`).
+  - [x] Created `backend/src/services/firebaseAdmin.service.ts` using modern v14 modular sub-exports (`firebase-admin/app`, `firebase-admin/firestore`, `firebase-admin/auth`).
+  - [x] Implemented `normalizePrivateKey` in `backend/src/config/index.ts` to automatically format PKCS#8 delimiters and newlines from `.env`.
+  - [x] Verified live Firebase Authentication connectivity using `auth().listUsers(1)` (~602ms latency).
+  - [x] Verified live Firestore write, read, and delete roundtrip in temporary `_connectivity_probes` collection (~447ms latency).
+  - [x] Handled Spark plan tier limitation: marked Cloud Storage as deferred and optional for Stage 4 without blocking readiness.
 
 - [x] **5. Frontend Firebase Client SDK Integration**
   - [x] Created `frontend/src/services/firebase.ts` with `import.meta.env` configuration.
@@ -51,17 +52,19 @@
 
 - [x] **6. Safe Service-Readiness Checks**
   - [x] Implemented `GET /api/readiness` route (`backend/src/controllers/readiness.controller.ts`).
-  - [x] Returns live statuses for Gemini, Firestore, and Cloud Storage with latency and error summaries.
+  - [x] Updated readiness logic so required services (`geminiReady && firebaseReady`) determine `overallReady: true` (HTTP 200).
+  - [x] Confirmed Cloud Storage is flagged as `{ status: "deferred", deferred: true, optional: true, targetPhase: "Stage 4" }`.
   - [x] Verified zero API keys, private keys, or service account secrets exposed.
 
 - [x] **7. Frontend Dashboard Updates**
-  - [x] Updated `frontend/src/App.tsx` with live readiness cards for Gemini API, Firestore/Storage, and Client Auth.
-  - [x] Added dynamic re-check button and guided instructions for pending Firebase credentials.
+  - [x] Updated `frontend/src/App.tsx` with live readiness cards for Gemini API, Firestore Database (W/R/D roundtrip), Firebase Auth, and Cloud Storage (Stage 4 deferred pill).
+  - [x] Added dynamic re-check button and live latency metrics.
 
 - [x] **8. Verification & Builds**
   - [x] Verified backend TypeScript compilation (`npm --prefix backend run build`): 0 errors.
   - [x] Verified frontend build (`npm --prefix frontend run build`): 0 errors.
   - [x] Verified workspace build (`npm run build`): 0 errors.
+  - [x] Verified Git exclusions: `.env`, `*.json`, and credential artifacts properly ignored.
 
 ---
 

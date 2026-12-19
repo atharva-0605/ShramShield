@@ -1,6 +1,23 @@
 import dotenv from 'dotenv';
+import path from 'path';
 
+// Load backend/.env explicitly regardless of cwd
+dotenv.config({ path: path.resolve(__dirname, '../../.env') });
+// Also allow root .env or default cwd .env
 dotenv.config();
+
+function normalizePrivateKey(rawKey?: string): string {
+  if (!rawKey) return '';
+  let key = rawKey.trim();
+  if ((key.startsWith('"') && key.endsWith('"')) || (key.startsWith("'") && key.endsWith("'"))) {
+    key = key.slice(1, -1).trim();
+  }
+  key = key.replace(/\\n/g, '\n');
+  if (!key.includes('BEGIN PRIVATE KEY') && !key.includes('BEGIN RSA PRIVATE KEY')) {
+    key = `-----BEGIN PRIVATE KEY-----\n${key}\n-----END PRIVATE KEY-----\n`;
+  }
+  return key;
+}
 
 export const config = {
   port: process.env.PORT ? parseInt(process.env.PORT, 10) : 5000,
@@ -18,7 +35,7 @@ export const config = {
   firebase: {
     projectId: process.env.FIREBASE_PROJECT_ID || '',
     clientEmail: process.env.FIREBASE_CLIENT_EMAIL || '',
-    privateKey: process.env.FIREBASE_PRIVATE_KEY ? process.env.FIREBASE_PRIVATE_KEY.replace(/\\n/g, '\n') : '',
+    privateKey: normalizePrivateKey(process.env.FIREBASE_PRIVATE_KEY),
     storageBucket: process.env.FIREBASE_STORAGE_BUCKET || '',
     serviceAccountPath: process.env.GOOGLE_APPLICATION_CREDENTIALS || '',
   },

@@ -160,41 +160,91 @@ npm run dev
 
 ## 🔌 API Endpoints
 
-| Method | Endpoint | Description |
-| :--- | :--- | :--- |
-| `GET` | `/` | API service introduction and status |
-| `GET` | `/api/health` | Service health status, version, and uptime |
-| `GET` | `/api/readiness` | Safe service readiness check for Gemini API, Firestore, and Cloud Storage |
+| Method | Endpoint | Description | Status |
+| :--- | :--- | :--- | :--- |
+| `GET` | `/` | API service introduction and status | Operational |
+| `GET` | `/api/health` | Service health status, version, and uptime | Operational |
+| `GET` | `/api/readiness` | Live service readiness check for Gemini API, Firestore, Auth, and Storage | Operational (`HTTP 200 overallReady: true`) |
+
+### Readiness Response Example
+```json
+{
+  "service": "ShramShield AI Readiness API",
+  "version": "0.1.0",
+  "timestamp": "2026-12-19T07:29:16.980Z",
+  "services": {
+    "gemini": {
+      "configured": true,
+      "model": "gemini-3.5-flash-lite",
+      "connected": true,
+      "latencyMs": 537
+    },
+    "firebase": {
+      "adminConfigured": true,
+      "auth": {
+        "configured": true,
+        "connected": true,
+        "latencyMs": 602,
+        "message": "Firebase Authentication verified successfully"
+      },
+      "firestore": {
+        "configured": true,
+        "connected": true,
+        "latencyMs": 447,
+        "roundtrip": {
+          "write": true,
+          "read": true,
+          "delete": true
+        },
+        "message": "Firestore write, read, and delete verified successfully"
+      },
+      "storage": {
+        "status": "deferred",
+        "deferred": true,
+        "optional": true,
+        "targetPhase": "Stage 4",
+        "message": "Cloud Storage deferred to Stage 4 (free Spark plan)"
+      }
+    }
+  },
+  "status": {
+    "geminiReady": true,
+    "firebaseReady": true,
+    "storageDeferred": true,
+    "overallReady": true
+  }
+}
+```
 
 ---
 
-## 🔐 Firebase Setup Guide (When Configuring Firebase)
+## 🔐 Firebase Configuration & Plan Notes
 
-1. **Create Firebase Project:** Go to the [Firebase Console](https://console.firebase.google.com/) and create a project named `shramshield-ai`.
-2. **Enable Firestore & Cloud Storage:**
-   - In Firestore Database, click **Create database** (start in test mode or with security rules).
-   - In Storage, click **Get started** to provision the cloud storage bucket.
-3. **Generate Backend Service Account:**
-   - In Project Settings > **Service accounts**, click **Generate new private key**.
-   - Open the downloaded JSON and copy the values into `backend/.env`:
+1. **Firebase Spark Plan Limitation (Cloud Storage):**
+   - The project is deployed under the free Firebase Spark tier, where Cloud Storage buckets require a billing account or pay-as-you-go Blaze plan.
+   - Persistent file storage is cleanly decoupled and deferred to **Stage 4 (Cloud Run & Deployment)**.
+   - All Phase 1 and Phase 2 functionalities (voice logging, Gemini multimodal understanding via inline base64 audio/images, Firestore logging, and legal guidance) operate without blocking on Cloud Storage.
+
+2. **Backend Service Account Configuration:**
+   - Configure credentials in `backend/.env`:
      ```env
+     PORT=5000
+     GEMINI_API_KEY="your-gemini-api-key"
+     GEMINI_MODEL="gemini-3.5-flash-lite"
      FIREBASE_PROJECT_ID="your-project-id"
      FIREBASE_CLIENT_EMAIL="firebase-adminsdk-...@your-project-id.iam.gserviceaccount.com"
      FIREBASE_PRIVATE_KEY="-----BEGIN PRIVATE KEY-----\n...\n-----END PRIVATE KEY-----\n"
-     FIREBASE_STORAGE_BUCKET="your-project-id.appspot.com"
      ```
-4. **Configure Frontend Client SDK:**
-   - In Project Settings > **General** > **Your apps**, create a Web app (`</>`).
-   - Copy the configuration object values into `frontend/.env`:
+   - The backend includes automatic PEM key normalization (`normalizePrivateKey`) to safely format PKCS#8 private keys with or without literal `\n` and quotes.
+
+3. **Frontend Client SDK:**
+   - Configure web credentials in `frontend/.env`:
      ```env
      VITE_FIREBASE_API_KEY="AIzaSy..."
      VITE_FIREBASE_AUTH_DOMAIN="your-project-id.firebaseapp.com"
      VITE_FIREBASE_PROJECT_ID="your-project-id"
-     VITE_FIREBASE_STORAGE_BUCKET="your-project-id.appspot.com"
-     VITE_FIREBASE_MESSAGING_SENDER_ID="..."
      VITE_FIREBASE_APP_ID="1:...:web:..."
      ```
-5. **Verify:** Visit `http://localhost:5000/api/readiness` or the frontend dashboard to see all badges turn green!
 
 ---
 

@@ -7,10 +7,17 @@ import { config } from '../config';
 export interface FirebaseConnectivityResult {
   success: boolean;
   configured: boolean;
-  service: 'firestore' | 'storage';
+  service: 'firestore' | 'storage' | 'auth';
   latencyMs: number;
   message?: string;
   error?: string;
+  deferred?: boolean;
+}
+
+export interface FirestoreRoundtripResult extends FirebaseConnectivityResult {
+  writeOk?: boolean;
+  readOk?: boolean;
+  deleteOk?: boolean;
 }
 
 class FirebaseAdminService {
@@ -24,7 +31,7 @@ class FirebaseAdminService {
   /**
    * Safe initialization of Firebase Admin SDK using available credential source.
    */
-  private initApp(): void {
+  public initApp(): void {
     if (getApps().length > 0) {
       this.app = getApp();
       this.isInitialized = true;
@@ -72,6 +79,9 @@ class FirebaseAdminService {
   }
 
   public isConfigured(): boolean {
+    if (!this.app) {
+      this.initApp();
+    }
     return this.isInitialized && this.app !== null;
   }
 
@@ -97,9 +107,55 @@ class FirebaseAdminService {
   }
 
   /**
-   * Safe Firestore connectivity check (non-sensitive system check).
+   * Live Authentication connectivity check.
    */
-  public async testFirestoreConnectivity(): Promise<FirebaseConnectivityResult> {
+  public async testAuthConnectivity(): Promise<FirebaseConnectivityResult> {
+    const startTime = Date.now();
+
+    if (!this.isConfigured()) {
+      return {
+        success: false,
+        configured: false,
+        service: 'auth',
+        latencyMs: 0,
+        error: 'Firebase Admin credentials not configured',
+      };
+    }
+
+    try {
+      const auth = this.getAuth();
+      const listPromise = auth.listUsers(1);
+      const timeoutPromise = new Promise<never>((_, reject) => {
+        setTimeout(() => reject(new Error('Firebase Auth listUsers timed out after 5000ms')), 5000);
+      });
+
+      await Promise.race([listPromise, timeoutPromise]);
+      const latencyMs = Date.now() - startTime;
+
+      return {
+        success: true,
+        configured: true,
+        service: 'auth',
+        latencyMs,
+        message: 'Firebase Authentication verified successfully',
+      };
+    } catch (error: unknown) {
+      const latencyMs = Date.now() - startTime;
+      const message = error instanceof Error ? error.message : 'Firebase Auth check failed';
+      return {
+        success: false,
+        configured: true,
+        service: 'auth',
+        latencyMs,
+        error: message,
+      };
+    }
+  }
+
+  /**
+   * Firestore write/read/delete roundtrip connectivity test using a temporary non-sensitive record.
+   */
+  public async testFirestoreConnectivity(): Promise<FirestoreRoundtripResult> {
     const startTime = Date.now();
 
     if (!this.isConfigured()) {
@@ -112,26 +168,56 @@ class FirebaseAdminService {
       };
     }
 
+    const testDocId = `probe_${Date.now()}`;
+    const testData = {
+      test: 'shramshield_connectivity_probe',
+      probeId: testDocId,
+      createdAt: new Date().toISOString(),
+    };
+
     try {
       const db = this.getFirestore();
-      const listPromise = db.listCollections();
-      const timeoutPromise = new Promise<never>((_, reject) => {
-        setTimeout(() => reject(new Error('Firestore listCollections timed out after 5000ms')), 5000);
-      });
+      const docRef = db.collection('_connectivity_probes').doc(testDocId);
 
-      await Promise.race([listPromise, timeoutPromise]);
+      // Step 1: Write
+      const writePromise = docRef.set(testData);
+      const writeTimeout = new Promise<never>((_, reject) => {
+        setTimeout(() => reject(new Error('Firestore write timed out after 5000ms')), 5000);
+      });
+      await Promise.race([writePromise, writeTimeout]);
+      const writeOk = true;
+
+      // Step 2: Read
+      const readPromise = docRef.get();
+      const readTimeout = new Promise<never>((_, reject) => {
+        setTimeout(() => reject(new Error('Firestore read timed out after 5000ms')), 5000);
+      });
+      const snap = await Promise.race([readPromise, readTimeout]);
+      const readOk = snap.exists && snap.data()?.probeId === testDocId;
+
+      // Step 3: Delete (cleanup)
+      const deletePromise = docRef.delete();
+      const deleteTimeout = new Promise<never>((_, reject) => {
+        setTimeout(() => reject(new Error('Firestore delete timed out after 5000ms')), 5000);
+      });
+      await Promise.race([deletePromise, deleteTimeout]);
+      const deleteOk = true;
+
       const latencyMs = Date.now() - startTime;
 
       return {
-        success: true,
+        success: writeOk && readOk && deleteOk,
         configured: true,
         service: 'firestore',
         latencyMs,
-        message: 'Firestore connection verified successfully',
+        writeOk,
+        readOk,
+        deleteOk,
+        message: 'Firestore write, read, and delete verified successfully',
       };
     } catch (error: unknown) {
       const latencyMs = Date.now() - startTime;
-      const message = error instanceof Error ? error.message : 'Firestore connection failed';
+      const message = error instanceof Error ? error.message : 'Firestore connectivity check failed';
       return {
         success: false,
         configured: true,
@@ -143,50 +229,18 @@ class FirebaseAdminService {
   }
 
   /**
-   * Safe Cloud Storage connectivity check (non-sensitive bucket check).
+   * Cloud Storage connectivity status.
+   * On Firebase Spark (free) plan, persistent Cloud Storage is unavailable and deferred to Stage 4.
    */
   public async testStorageConnectivity(): Promise<FirebaseConnectivityResult> {
-    const startTime = Date.now();
-
-    if (!this.isConfigured()) {
-      return {
-        success: false,
-        configured: false,
-        service: 'storage',
-        latencyMs: 0,
-        error: 'Firebase Admin credentials not configured',
-      };
-    }
-
-    try {
-      const storage = this.getStorage();
-      const bucket = storage.bucket();
-      const existsPromise = bucket.exists();
-      const timeoutPromise = new Promise<never>((_, reject) => {
-        setTimeout(() => reject(new Error('Storage bucket check timed out after 5000ms')), 5000);
-      });
-
-      const [exists] = await Promise.race([existsPromise, timeoutPromise]);
-      const latencyMs = Date.now() - startTime;
-
-      return {
-        success: exists,
-        configured: true,
-        service: 'storage',
-        latencyMs,
-        message: exists ? 'Storage bucket exists and is reachable' : 'Storage bucket does not exist or is unreachable',
-      };
-    } catch (error: unknown) {
-      const latencyMs = Date.now() - startTime;
-      const message = error instanceof Error ? error.message : 'Storage connection failed';
-      return {
-        success: false,
-        configured: true,
-        service: 'storage',
-        latencyMs,
-        error: message,
-      };
-    }
+    return {
+      success: true,
+      configured: false,
+      service: 'storage',
+      latencyMs: 0,
+      deferred: true,
+      message: 'Cloud Storage deferred to Stage 4 (free Spark plan)',
+    };
   }
 }
 

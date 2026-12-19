@@ -1,7 +1,7 @@
 # ShramShield AI – Development Task & Phase Tracker
 > **Project:** AI-powered wage protection platform for informal and migrant workers  
 > **Event:** Google Gemini 4 Sprints  
-> **Current Status:** Phase 1.2 Completed  
+> **Current Status:** Phase 2.1 Completed  
 
 ---
 
@@ -11,9 +11,10 @@
 | :--- | :--- | :--- |
 | **Phase 1.1** | Project Initialization & Environment Setup | ✅ **COMPLETED** |
 | **Phase 1.2** | Gemini API & Firebase Connectivity | ✅ **COMPLETED** |
-| **Phase 2.1** | Multilingual Voice-First Employment Logging | ⏳ Pending |
-| **Phase 2.2** | Multimodal Evidence Extraction (Gemini Vision) | ⏳ Pending |
-| **Phase 2.3** | Wage Discrepancy Detection & Wage Audit Engine | ⏳ Pending |
+| **Phase 2.1** | Firebase Authentication & Worker Profile | ✅ **COMPLETED** |
+| **Phase 2.2** | Multilingual Voice-First Employment Logging | ⏳ Pending |
+| **Phase 2.3** | Multimodal Evidence Extraction (Gemini Vision) | ⏳ Pending |
+| **Phase 2.4** | Wage Discrepancy Detection & Wage Audit Engine | ⏳ Pending |
 | **Phase 3.1** | Source-Backed Labour Rights Guidance (Gemini File Search) | ⏳ Pending |
 | **Phase 3.2** | Formal Grievance Report Generator & Export | ⏳ Pending |
 | **Phase 4.1** | Google Cloud Run Containerization & Deployment | ⏳ Pending |
@@ -68,7 +69,51 @@
 
 ---
 
-## ⏩ Next Phase Preview: Phase 2.1 – Multilingual Voice-First Employment Logging
+## 🎯 Phase 2.1 – Firebase Authentication & Worker Profile (Detailed)
+
+- [x] **1. Firebase Authentication Client & Services**
+  - [x] Created `frontend/src/services/auth.service.ts` supporting email/password registration, login, logout, password reset, and token acquisition.
+  - [x] Configured `browserLocalPersistence` for seamless persistent sessions across tabs and browser restarts.
+  - [x] Created `frontend/src/services/profile.service.ts` for authenticated worker profile fetching and upserts.
+
+- [x] **2. React Authentication Context & Protected Routing**
+  - [x] Created `frontend/src/context/AuthContext.tsx` managing `user`, `idToken`, `profile`, `loading`, and `error` states.
+  - [x] Implemented route guards enforcing automatic redirection for unauthenticated users accessing protected views (`dashboard`, `profile`).
+  - [x] Implemented URL hash-based routing (`#/login`, `#/register`, `#/dashboard`, `#/profile`, `#/forgot-password`, `#/diagnostics`).
+
+- [x] **3. Backend Token Verification Middleware**
+  - [x] Created `backend/src/middlewares/auth.middleware.ts` verifying Firebase ID tokens via `firebaseAdminService.getAuth().verifyIdToken()`.
+  - [x] Worker identity is derived strictly from verified token `uid`, rejecting all untrusted query/body identity parameters.
+  - [x] Handles missing headers, malformed Bearer strings, and tampered tokens with `401 Unauthorized`.
+
+- [x] **4. Firestore Worker Profile Data Model & Service**
+  - [x] Created `backend/src/services/workerProfile.service.ts` operating on `workers/{uid}` document paths.
+  - [x] Core required fields: `fullName`, `email`, `preferredLanguage` (`en` \| `hi` \| `mr`), `state`, `district`, `occupation`.
+  - [x] Optional personal fields: `phone`, `emergencyContact`, `experienceYears`.
+  - [x] Automatic ISO timestamps (`createdAt`, `updatedAt`).
+
+- [x] **5. Strict Cross-Worker Authorization & Isolation**
+  - [x] Created `backend/src/controllers/workerProfile.controller.ts` with `GET /api/worker/profile` and `PUT /api/worker/profile`.
+  - [x] Added `GET /api/worker/profile/:targetUid` and `PUT /api/worker/profile/:targetUid` with explicit assertion: if `callerUid !== targetUid`, immediately rejects with `403 Forbidden`.
+  - [x] Validated that Worker 2 cannot view or modify Worker 1's profile.
+
+- [x] **6. Responsive Light-Theme Worker UI**
+  - [x] Created `Navbar.tsx` with logo, active session badge, worker name, language indicator, and sign-out button.
+  - [x] Created `LoginView.tsx` with friendly error mapping and link to password reset.
+  - [x] Created `RegisterView.tsx` with password validation and seamless profile onboarding flow.
+  - [x] Created `ForgotPasswordView.tsx` for self-service password reset email triggers.
+  - [x] Created `ProfileView.tsx` with jurisdiction and occupation dropdowns, language picker, and profile update alerts.
+  - [x] Created `DashboardView.tsx` with verified identity status, employment info card, and previews for upcoming Phase 2/3 modules.
+  - [x] Created `DiagnosticsView.tsx` preserving system health and live latency monitors.
+
+- [x] **7. Live Automated Verification**
+  - [x] Executed live end-to-end tests: unauthorized rejection (401), invalid token rejection (401), Worker 1 profile CRUD, Worker 2 cross-access rejection (403), data integrity verification, and malformed input rejection (400).
+  - [x] Verified zero environment variables or credentials exposed in Git.
+  - [x] Verified workspace build (`npm run build`): 0 errors.
+
+---
+
+## ⏩ Next Phase Preview: Phase 2.2 – Multilingual Voice-First Employment Logging
 *(Do not begin until authorized)*
 - Web Audio API / MediaRecorder capture for spoken worker logs in Hindi, Bengali, Telugu, Marathi, and regional dialects.
 - Speech-to-text and audio reasoning via Gemini Multimodal.

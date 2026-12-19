@@ -1,0 +1,280 @@
+import React from 'react';
+import { useAuth } from '../context/AuthContext';
+import {
+  Shield,
+  User,
+  MapPin,
+  Briefcase,
+  Globe,
+  Mic,
+  FileText,
+  Scale,
+  CheckCircle2,
+  Clock,
+  ExternalLink,
+  Edit3,
+} from 'lucide-react';
+
+interface DashboardViewProps {
+  onNavigate: (view: string) => void;
+}
+
+export const DashboardView: React.FC<DashboardViewProps> = ({ onNavigate }) => {
+  const { user, profile, isNewUser } = useAuth();
+
+  const languageMap: Record<string, string> = {
+    en: 'English (Official / Legal)',
+    hi: 'हिंदी (Hindi)',
+    mr: 'मराठी (Marathi)',
+  };
+
+  return (
+    <div className="max-w-7xl mx-auto px-4 py-8 sm:px-6 lg:px-8 space-y-8">
+      {/* Top Welcome Card */}
+      <div className="bg-white border border-slate-200 rounded-2xl p-6 sm:p-8 shadow-xs relative overflow-hidden">
+        <div className="absolute top-0 right-0 w-96 h-96 bg-gradient-to-bl from-amber-500/10 via-amber-200/5 to-transparent rounded-full -mr-20 -mt-20 pointer-events-none" />
+
+        <div className="flex flex-col md:flex-row md:items-center justify-between gap-6 relative z-10">
+          <div className="flex items-start sm:items-center gap-4">
+            <div className="w-16 h-16 rounded-2xl bg-amber-500 text-white flex items-center justify-center shrink-0 shadow-sm font-bold text-2xl">
+              {profile?.fullName ? profile.fullName.charAt(0).toUpperCase() : <User className="w-8 h-8" />}
+            </div>
+            <div>
+              <div className="flex flex-wrap items-center gap-2">
+                <h1 className="text-2xl sm:text-3xl font-bold text-slate-900 tracking-tight">
+                  Namaste, {profile?.fullName || 'Worker Friend'}!
+                </h1>
+                <span className="px-2.5 py-0.5 bg-emerald-50 text-emerald-800 border border-emerald-200 rounded-full text-xs font-semibold flex items-center gap-1">
+                  <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600" />
+                  Active Session
+                </span>
+              </div>
+              <p className="text-sm text-slate-500 mt-1 flex flex-wrap items-center gap-x-3 gap-y-1">
+                <span>{profile?.occupation || 'Informal Worker'}</span>
+                {profile?.district && profile?.state && (
+                  <>
+                    <span>•</span>
+                    <span className="flex items-center gap-1">
+                      <MapPin className="w-3.5 h-3.5 text-slate-400" />
+                      {profile.district}, {profile.state}
+                    </span>
+                  </>
+                )}
+              </p>
+            </div>
+          </div>
+
+          <div className="flex items-center gap-3">
+            <button
+              onClick={() => onNavigate('profile')}
+              className="px-4 py-2 bg-slate-50 hover:bg-slate-100 text-slate-700 border border-slate-200 rounded-xl text-sm font-medium transition-colors flex items-center gap-2 shadow-xs"
+            >
+              <Edit3 className="w-4 h-4 text-slate-500" />
+              <span>{isNewUser ? 'Complete Profile' : 'Edit Profile'}</span>
+            </button>
+            <button
+              onClick={() => onNavigate('diagnostics')}
+              className="px-4 py-2 bg-amber-50 hover:bg-amber-100 text-amber-900 border border-amber-200 rounded-xl text-sm font-medium transition-colors flex items-center gap-2 shadow-xs"
+            >
+              <span>System Status</span>
+              <ExternalLink className="w-3.5 h-3.5 text-amber-700" />
+            </button>
+          </div>
+        </div>
+
+        {/* Incomplete profile callout */}
+        {isNewUser && (
+          <div className="mt-6 p-4 bg-amber-50 border border-amber-200 rounded-xl flex items-center justify-between gap-4">
+            <div className="text-xs text-amber-900">
+              <span className="font-semibold">Profile Setup Incomplete:</span> Set your preferred language, jurisdiction, and trade to ensure automated statutory wage reconciliation.
+            </div>
+            <button
+              onClick={() => onNavigate('profile')}
+              className="px-3 py-1.5 bg-amber-600 hover:bg-amber-700 text-white rounded-lg text-xs font-semibold shrink-0"
+            >
+              Complete Now
+            </button>
+          </div>
+        )}
+      </div>
+
+      {/* Grid of Profile Details & Security Info */}
+      <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+        {/* Worker Details Card */}
+        <div className="bg-white border border-slate-200 rounded-2xl p-6 shadow-xs space-y-4">
+          <div className="flex items-center justify-between border-b border-slate-100 pb-3">
+            <h2 className="text-sm font-bold text-slate-900 uppercase tracking-wider flex items-center gap-2">
+              <Briefcase className="w-4 h-4 text-amber-600" />
+              <span>Employment Info</span>
+            </h2>
+            <button
+              onClick={() => onNavigate('profile')}
+              className="text-xs text-amber-700 hover:text-amber-800 font-medium"
+            >
+              Edit
+            </button>
+          </div>
+
+          <div className="space-y-3 text-sm">
+            <div>
+              <p className="text-xs text-slate-400">Trade / Sector</p>
+              <p className="font-medium text-slate-800 mt-0.5">{profile?.occupation || 'Not specified'}</p>
+            </div>
+            <div>
+              <p className="text-xs text-slate-400">Jurisdiction</p>
+              <p className="font-medium text-slate-800 mt-0.5">
+                {profile?.district ? `${profile.district}, ${profile.state}` : 'Not specified'}
+              </p>
+            </div>
+            <div>
+              <p className="text-xs text-slate-400">Preferred Language</p>
+              <p className="font-medium text-slate-800 mt-0.5 flex items-center gap-1.5">
+                <Globe className="w-3.5 h-3.5 text-slate-400" />
+                <span>{profile ? languageMap[profile.preferredLanguage] || profile.preferredLanguage : 'Hindi'}</span>
+              </p>
+            </div>
+            {profile?.experienceYears !== undefined && (
+              <div>
+                <p className="text-xs text-slate-400">Experience</p>
+                <p className="font-medium text-slate-800 mt-0.5">{profile.experienceYears} Years</p>
+              </div>
+            )}
+          </div>
+        </div>
+
+        {/* Security & Token Authentication Card */}
+        <div className="bg-white border border-slate-200 rounded-2xl p-6 shadow-xs space-y-4">
+          <div className="flex items-center justify-between border-b border-slate-100 pb-3">
+            <h2 className="text-sm font-bold text-slate-900 uppercase tracking-wider flex items-center gap-2">
+              <Shield className="w-4 h-4 text-emerald-600" />
+              <span>Security & Identity</span>
+            </h2>
+            <span className="px-2 py-0.5 bg-emerald-50 text-emerald-700 text-xs font-semibold rounded-full border border-emerald-200">
+              Verified
+            </span>
+          </div>
+
+          <div className="space-y-3 text-sm">
+            <div>
+              <p className="text-xs text-slate-400">Authenticated UID</p>
+              <p className="font-mono text-xs text-slate-800 mt-0.5 truncate bg-slate-50 p-2 rounded-lg border border-slate-200">
+                {user?.uid}
+              </p>
+            </div>
+            <div>
+              <p className="text-xs text-slate-400">Account Email</p>
+              <p className="font-medium text-slate-800 mt-0.5">{user?.email}</p>
+            </div>
+            <div>
+              <p className="text-xs text-slate-400">Authorization Model</p>
+              <p className="text-xs text-slate-600 mt-0.5">
+                Backend Firebase ID Token Middleware with zero parameter-spoofing and strict cross-worker isolation.
+              </p>
+            </div>
+          </div>
+        </div>
+
+        {/* Wage Shield Protection Status Card */}
+        <div className="bg-white border border-slate-200 rounded-2xl p-6 shadow-xs space-y-4">
+          <div className="flex items-center justify-between border-b border-slate-100 pb-3">
+            <h2 className="text-sm font-bold text-slate-900 uppercase tracking-wider flex items-center gap-2">
+              <Scale className="w-4 h-4 text-amber-600" />
+              <span>Statutory Wage Shield</span>
+            </h2>
+            <span className="px-2 py-0.5 bg-amber-50 text-amber-800 text-xs font-semibold rounded-full border border-amber-200">
+              Ready
+            </span>
+          </div>
+
+          <p className="text-xs text-slate-600 leading-relaxed">
+            Your profile coordinates statutory minimum wage benchmarks for{' '}
+            <span className="font-semibold text-slate-900">{profile?.state || 'your state'}</span> under the Code on Wages, 2019.
+          </p>
+
+          <div className="p-3 bg-slate-50 rounded-xl border border-slate-100 space-y-1.5 text-xs">
+            <div className="flex items-center justify-between text-slate-700">
+              <span>Recorded Work Logs</span>
+              <span className="font-semibold text-slate-900">0 entries (Phase 2.1)</span>
+            </div>
+            <div className="flex items-center justify-between text-slate-700">
+              <span>Discrepancy Alerts</span>
+              <span className="font-semibold text-slate-900">0 flags</span>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      {/* Upcoming Modules Preview Section */}
+      <div>
+        <div className="mb-4">
+          <h2 className="text-lg font-bold text-slate-900 tracking-tight">Core Wage Protection Modules</h2>
+          <p className="text-xs text-slate-500">
+            Roadmap features launching in upcoming phases of Gemini 4 Sprints
+          </p>
+        </div>
+
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+          {/* Module 1: Voice Log */}
+          <div className="bg-white border border-slate-200 rounded-2xl p-6 shadow-xs relative opacity-90 hover:opacity-100 transition-opacity">
+            <div className="w-12 h-12 rounded-xl bg-amber-50 text-amber-700 flex items-center justify-center mb-4">
+              <Mic className="w-6 h-6" />
+            </div>
+            <div className="flex items-center gap-2 mb-1">
+              <h3 className="text-base font-bold text-slate-900">Voice-First Work Log</h3>
+              <span className="px-2 py-0.5 bg-slate-100 text-slate-600 text-[11px] font-semibold rounded-full border border-slate-200">
+                Phase 2.2
+              </span>
+            </div>
+            <p className="text-xs text-slate-500 leading-relaxed mb-4">
+              Record daily work hours, contractor names, and wage agreements verbally in Hindi, Marathi, or English using Gemini multimodal audio parsing.
+            </p>
+            <div className="flex items-center gap-1.5 text-xs text-amber-700 font-medium">
+              <Clock className="w-3.5 h-3.5" />
+              <span>Next sprint delivery</span>
+            </div>
+          </div>
+
+          {/* Module 2: Evidence Vault */}
+          <div className="bg-white border border-slate-200 rounded-2xl p-6 shadow-xs relative opacity-90 hover:opacity-100 transition-opacity">
+            <div className="w-12 h-12 rounded-xl bg-blue-50 text-blue-700 flex items-center justify-center mb-4">
+              <FileText className="w-6 h-6" />
+            </div>
+            <div className="flex items-center gap-2 mb-1">
+              <h3 className="text-base font-bold text-slate-900">Multimodal Evidence Vault</h3>
+              <span className="px-2 py-0.5 bg-slate-100 text-slate-600 text-[11px] font-semibold rounded-full border border-slate-200">
+                Phase 2.3
+              </span>
+            </div>
+            <p className="text-xs text-slate-500 leading-relaxed mb-4">
+              Extract dates, muster roll counts, and contractor signatures from photos of wage slips and diary entries with Gemini Vision.
+            </p>
+            <div className="flex items-center gap-1.5 text-xs text-blue-700 font-medium">
+              <Clock className="w-3.5 h-3.5" />
+              <span>Next sprint delivery</span>
+            </div>
+          </div>
+
+          {/* Module 3: Grievance Generator */}
+          <div className="bg-white border border-slate-200 rounded-2xl p-6 shadow-xs relative opacity-90 hover:opacity-100 transition-opacity">
+            <div className="w-12 h-12 rounded-xl bg-emerald-50 text-emerald-700 flex items-center justify-center mb-4">
+              <Scale className="w-6 h-6" />
+            </div>
+            <div className="flex items-center gap-2 mb-1">
+              <h3 className="text-base font-bold text-slate-900">Legal Aid & Grievance Generator</h3>
+              <span className="px-2 py-0.5 bg-slate-100 text-slate-600 text-[11px] font-semibold rounded-full border border-slate-200">
+                Phase 3.1
+              </span>
+            </div>
+            <p className="text-xs text-slate-500 leading-relaxed mb-4">
+              Generate source-backed complaint petitions for Labour Commissioners and legal aid clinics backed by Gemini statutory grounding.
+            </p>
+            <div className="flex items-center gap-1.5 text-xs text-emerald-700 font-medium">
+              <Clock className="w-3.5 h-3.5" />
+              <span>Phase 3</span>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+};

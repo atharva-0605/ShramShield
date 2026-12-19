@@ -165,6 +165,27 @@ npm run dev
 | `GET` | `/` | API service introduction and status | Operational |
 | `GET` | `/api/health` | Service health status, version, and uptime | Operational |
 | `GET` | `/api/readiness` | Live service readiness check for Gemini API, Firestore, Auth, and Storage | Operational (`HTTP 200 overallReady: true`) |
+| `GET` | `/api/worker/profile` | Retrieve authenticated worker's profile (requires `Bearer <idToken>`) | Operational (`HTTP 200`) |
+| `POST` / `PUT` | `/api/worker/profile` | Create or update worker's profile (requires `Bearer <idToken>`) | Operational (`HTTP 200`) |
+| `GET` / `PUT` | `/api/worker/profile/:targetUid` | Targeted profile check (enforces `targetUid === callerUid`, else `403 Forbidden`) | Operational (`HTTP 403 on cross-access`) |
+
+### Worker Profile Schema (`workers/{uid}`)
+```json
+{
+  "uid": "HxPJ9ILPkgXKbr4aE00toxLrK2X2",
+  "fullName": "Rameshwar Singh",
+  "email": "worker@example.com",
+  "preferredLanguage": "hi",
+  "state": "Maharashtra",
+  "district": "Pune",
+  "occupation": "Construction Worker / Mason",
+  "phone": "9876543210",
+  "emergencyContact": "Brother - 9876500000",
+  "experienceYears": 8,
+  "createdAt": "2026-12-19T07:39:00.000Z",
+  "updatedAt": "2026-12-19T07:39:05.000Z"
+}
+```
 
 ### Readiness Response Example
 ```json
@@ -253,10 +274,11 @@ npm run dev
 Track live phase-by-phase implementation progress in [task.md](file:///c:/Users/DELL/Desktop/ShramShield/task.md).
 
 - [x] **Phase 1.1**: Project Initialization & Environment Setup
-- [x] **Phase 1.2**: Gemini API & Firebase Connectivity *(Current)*
-- [ ] **Phase 2.1**: Multilingual Voice-First Employment Log Module
-- [ ] **Phase 2.2**: Multimodal Evidence Extraction with Gemini Vision
-- [ ] **Phase 2.3**: Wage Discrepancy Detection Engine
+- [x] **Phase 1.2**: Gemini API & Firebase Connectivity
+- [x] **Phase 2.1**: Firebase Authentication & Worker Profile *(Completed)*
+- [ ] **Phase 2.2**: Multilingual Voice-First Employment Log Module
+- [ ] **Phase 2.3**: Multimodal Evidence Extraction with Gemini Vision
+- [ ] **Phase 2.4**: Wage Discrepancy Detection Engine
 - [ ] **Phase 3.1**: Source-Backed Labour Rights Guidance (Gemini File Search)
 - [ ] **Phase 3.2**: Automated Grievance Report Generator & Legal Export
 - [ ] **Phase 4.1**: Cloud Run Deployment & End-to-End Evaluation

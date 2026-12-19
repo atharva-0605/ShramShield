@@ -3,6 +3,7 @@ import cors from 'cors';
 import { config } from './config';
 import healthRoutes from './routes/health.routes';
 import readinessRoutes from './routes/readiness.routes';
+import workerRoutes from './routes/worker.routes';
 import { errorHandler } from './middlewares/errorHandler';
 
 const app: Application = express();
@@ -20,6 +21,7 @@ app.use(express.urlencoded({ extended: true }));
 // Routes
 app.use('/api', healthRoutes);
 app.use('/api', readinessRoutes);
+app.use('/api/worker', workerRoutes);
 
 // Root route
 app.get('/', (_req: Request, res: Response) => {
@@ -29,6 +31,7 @@ app.get('/', (_req: Request, res: Response) => {
     endpoints: {
       health: '/api/health',
       readiness: '/api/readiness',
+      workerProfile: '/api/worker/profile',
     },
   });
 });

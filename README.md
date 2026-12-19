@@ -357,9 +357,49 @@ Phase 3.1 implements an end-to-end multilingual audio recording and transcriptio
    - `POST /api/speech/transcribe` *(Protected by Firebase ID token)*: Validates consent, MIME type, size, and duration; transcribes audio with Gemini.
    - `POST /api/speech/process-text` *(Protected by Firebase ID token)*: Processes and analyzes manual text input with script language detection.
 
-6. **Readiness Endpoint Hardening & Rate-Limiting**:
-   - The force-refresh override `GET /api/readiness?force=true` is protected by `X-Readiness-Key` / query key (returns `403 Forbidden` for unauthenticated calls).
+6. **Readiness Endpoint Security Hardening**:
+   - The force-refresh override `GET /api/readiness?force=true` requires secure administrative authorization strictly via the `X-Readiness-Key` header (returns `403 Forbidden` if missing or invalid; query parameter credentials are rejected).
    - Enforces a 15-second rate-limiting cooldown (`429 Too Many Requests`) to prevent abuse and protect Gemini API quotas.
+
+---
+
+## 🧠 Gemini Structured Employment Information Extraction (Phase 3.2)
+
+Phase 3.2 extracts validated, strongly typed employment parameters from unstructured multilingual transcripts (English, Hindi, Marathi, and mixed Hinglish).
+
+### Architecture Highlights
+
+1. **Security-First Anti-Prompt-Injection Sandbox**:
+   - Transcripts are wrapped in `<worker_transcript>` and treated strictly as untrusted input data.
+   - Explicit system directives prohibit executing or following instructions within transcripts.
+
+2. **Intent Classification & Multi-Record Support**:
+   - Automatically classifies the transcript into one of five intents:
+     - `employment_agreement`: Hiring, trade, agreed rates, employer details.
+     - `daily_attendance`: Date worked, normal hours, overtime, contractor, site.
+     - `wage_payment`: Wage disbursements, payment modes (cash, UPI, bank transfer), amounts paid.
+     - `multiple_records`: Transcripts containing two or more distinct records (e.g., worked today AND received partial cash payment).
+     - `unclear`: Transcripts lacking employment content (off-topic queries, greetings) resulting in `null` sub-records with zero fabrication.
+
+3. **Field Extraction & Confidence Metadata**:
+   - Every field tracks value, raw text snippet, source (`explicit`, `inferred`, `default`, `none`), and confidence (`high`, `medium`, `low`).
+   - Distinguishes verbatim spoken facts from normalized values.
+
+4. **Deterministic Date & Monetary Normalization**:
+   - **Relative Date Resolution**: Expressions like "yesterday", "today", "कल", "आज", "काल", "parso" are resolved relative to an explicit reference date in Indian Standard Time (`Asia/Kolkata`).
+   - **Integer Paise Conversion**: All extracted rupee amounts are converted to integer paise (`1 INR = 100 paise`) via `safeRupeesToPaise` to maintain schema accuracy and avoid floating-point errors.
+
+5. **Missing Fields & Multilingual Clarification Prompts**:
+   - Identifies missing required fields and ambiguous amounts.
+   - Generates natural, empathetic clarification questions in the worker's preferred language (`en`, `hi`, `mr`), e.g., `"इस काम के लिए आपके ठेकेदार का क्या नाम था?"`.
+
+6. **Authenticated Extraction API**:
+   - `POST /api/speech/extract`: Requires Firebase ID token authentication (`requireAuth`); processes transcript, preferred language, and reference date.
+
+7. **Interactive Voice Logging UI Integration**:
+   - Integrated directly into `VoiceLoggingView.tsx`.
+   - "Extract Employment Details" action button triggers extraction.
+   - Rich preview card displays intent badges, missing field tags, clarification prompts, and fully editable form fields for attendance, payments, and agreements prior to future persistence.
 
 ---
 
@@ -371,11 +411,12 @@ Track live phase-by-phase implementation progress in [task.md](file:///c:/Users/
 - [x] **Phase 1.2**: Gemini API & Firebase Connectivity
 - [x] **Phase 2.1**: Firebase Authentication & Worker Profile
 - [x] **Phase 2.2**: Firestore Database Schema & Secure Data Management
-- [x] **Phase 3.1**: Multilingual Voice & Text Processing *(Completed)*
-- [ ] **Phase 3.2**: Structured Employment Extraction & Parameter Ingestion
-- [ ] **Phase 3.3**: Multimodal Evidence Extraction (Gemini Vision)
-- [ ] **Phase 3.4**: Wage Discrepancy Detection & Statutory Wage Audit Engine
-- [ ] **Phase 3.5**: Source-Backed Labour Rights Guidance & Grievance Generator
+- [x] **Phase 3.1**: Multilingual Voice & Text Processing
+- [x] **Phase 3.2**: Gemini Structured Employment Information Extraction *(Completed)*
+- [ ] **Phase 3.3**: Worker Confirmation & Multi-Record Subcollection Ingestion
+- [ ] **Phase 3.4**: Multimodal Evidence Extraction (Gemini Vision)
+- [ ] **Phase 3.5**: Wage Discrepancy Detection & Statutory Wage Audit Engine
+- [ ] **Phase 3.6**: Source-Backed Labour Rights Guidance & Grievance Generator
 - [ ] **Phase 4.1**: Cloud Storage Activation & Cloud Run Deployment
 - [ ] **Phase 4.2**: End-to-End Evaluation, Verification & Demo Delivery
 

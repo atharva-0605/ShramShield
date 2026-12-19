@@ -45,6 +45,9 @@ frontend/.env.local
 *service-account*.json
 firebase-credentials.json
 
+# Temporary scratch scripts
+scratch/
+
 # Editor & IDE directories
 .vscode/*
 !.vscode/extensions.json

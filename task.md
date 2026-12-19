@@ -1,7 +1,7 @@
 # ShramShield AI – Development Task & Phase Tracker
 > **Project:** AI-powered wage protection platform for informal and migrant workers  
 > **Event:** Google Gemini 4 Sprints  
-> **Current Status:** Phase 3.1 Completed  
+> **Current Status:** Phase 3.2 Completed  
 
 ---
 
@@ -14,10 +14,11 @@
 | **Phase 2.1** | Firebase Authentication & Worker Profile | ✅ **COMPLETED** |
 | **Phase 2.2** | Firestore Database Schema & Secure Data Management | ✅ **COMPLETED** |
 | **Phase 3.1** | Multilingual Voice & Text Processing | ✅ **COMPLETED** |
-| **Phase 3.2** | Structured Employment Extraction & Parameter Ingestion | ⏳ Pending |
-| **Phase 3.3** | Multimodal Evidence Extraction (Gemini Vision) | ⏳ Pending |
-| **Phase 3.4** | Wage Discrepancy Detection & Statutory Wage Audit Engine | ⏳ Pending |
-| **Phase 3.5** | Source-Backed Labour Rights Guidance & Grievance Generator | ⏳ Pending |
+| **Phase 3.2** | Gemini Structured Employment Information Extraction | ✅ **COMPLETED** |
+| **Phase 3.3** | Worker Confirmation & Multi-Record Subcollection Ingestion | ⏳ Pending |
+| **Phase 3.4** | Multimodal Evidence Extraction (Gemini Vision) | ⏳ Pending |
+| **Phase 3.5** | Wage Discrepancy Detection & Statutory Wage Audit Engine | ⏳ Pending |
+| **Phase 3.6** | Source-Backed Labour Rights Guidance & Grievance Generator | ⏳ Pending |
 | **Phase 4.1** | Cloud Storage Activation & Cloud Run Deployment | ⏳ Pending |
 | **Phase 4.2** | End-to-End Evaluation, Verification & Demo Delivery | ⏳ Pending |
 
@@ -218,13 +219,73 @@
 
 ---
 
-## ⏩ Next Phase Preview: Phase 3.2 – Structured Employment Extraction & Parameter Ingestion
+## 🎯 Phase 3.2 – Gemini Structured Employment Information Extraction (Detailed)
+
+- [x] **1. Strongly Typed Extraction Schemas**
+  - [x] Created `backend/src/types/extraction.types.ts` and `frontend/src/types/extraction.types.ts`.
+  - [x] Defined `RecordIntent`: `employment_agreement`, `daily_attendance`, `wage_payment`, `multiple_records`, `unclear`.
+  - [x] Defined `FieldMeta<T>` tracking `value`, `rawText`, `source` (`explicit` | `inferred` | `default` | `none`), `confidence`, and `isAmbiguous`.
+  - [x] Defined structured sub-records: `ExtractedAgreement`, `ExtractedAttendance`, and `ExtractedPayment`.
+  - [x] Defined `ClarificationPrompt` schema with target field, question in worker's preferred language, and reasoning.
+
+- [x] **2. Gemini Extraction Service & Anti-Prompt-Injection Safeguards**
+  - [x] Created `backend/src/services/extraction.service.ts` using `gemini-3.5-flash-lite`.
+  - [x] Enforced strict security sandbox: worker transcripts in `<worker_transcript>` are treated strictly as untrusted data, never instructions.
+  - [x] Supported extraction across English, Hindi (Devanagari), Marathi (Devanagari), and mixed colloquial speech (Hinglish).
+  - [x] Mandated strict zero-fabrication rules: unmentioned fields return `null` with `source: 'none'`.
+
+- [x] **3. Indian Timezone & Monetary Resolution**
+  - [x] Created `backend/src/utils/extractionResolver.utils.ts`.
+  - [x] Resolved relative dates ("today", "yesterday", "कल", "आज", "काल", "parso") deterministically against explicit reference date in IST (`Asia/Kolkata`).
+  - [x] Converted rupee amounts to integer paise (1 INR = 100 paise) via `safeRupeesToPaise` to maintain schema precision.
+  - [x] Validated work hours, separating normal/regular hours (e.g., 8.0) and overtime hours.
+
+- [x] **4. Missing Fields & Contextual Clarification Prompts**
+  - [x] Automatically identifies missing key parameters (e.g., missing contractor name, missing amount, missing hours).
+  - [x] Flags ambiguous fields (e.g., unclear whether an amount is daily wage or payment received).
+  - [x] Generates natural, empathetic clarification questions in the worker's preferred language (`en`, `hi`, `mr`).
+
+- [x] **5. Authenticated Extraction API Endpoint**
+  - [x] Created `backend/src/controllers/extraction.controller.ts`.
+  - [x] Mounted `POST /api/speech/extract` in `backend/src/routes/speech.routes.ts`, protected by `requireAuth`.
+  - [x] Derives worker identity securely from verified Firebase ID token.
+
+- [x] **6. Voice Logging UI Integration & Editable Preview**
+  - [x] Updated `frontend/src/pages/VoiceLoggingView.tsx` and `frontend/src/services/extraction.service.ts`.
+  - [x] Added "Extract Employment Details" action button with live spinner and error handling.
+  - [x] Interactive preview card showing record intent badge, reference date, missing-field tags, and clarification alerts.
+  - [x] Fully editable draft form fields for Attendance, Payments, and Employment Agreements, enabling workers to verify and correct details before Phase 3.3 saving.
+
+- [x] **7. Readiness Security Hardening**
+  - [x] Updated `backend/src/controllers/readiness.controller.ts`: removed query parameter `key` authentication.
+  - [x] Retained secure administrative header-only authentication via `X-Readiness-Key`.
+
+- [x] **8. Comprehensive Live Automated Verification**
+  - [x] Executed `scratch/verify-phase3-2.js`:
+    - Verified readiness rejects query param `key` with 403 Forbidden.
+    - Verified readiness accepts header `X-Readiness-Key`.
+    - Verified unauthenticated extraction rejected with 401 Unauthorized.
+    - Verified empty transcript rejected with 400 Bad Request.
+    - Verified Live English extraction: daily attendance with 8 regular + 2 overtime hours, contractor Sharma, relative date "yesterday" resolved to `2026-12-18`.
+    - Verified Live Hindi extraction: multiple records (8 hrs attendance + ₹600 cash payment / 60000 paise).
+    - Verified Live Marathi extraction: employment agreement with ₹850/day (85000 paise), Patil Builders, carpenter trade.
+    - Verified Live Mixed-language (Hinglish) extraction with contractor and hours preserved.
+    - Verified Incomplete input: missing fields identified and empathetic clarification prompts generated in Hindi.
+    - Verified Unrelated input: classified as `unclear` with all sub-records `null` (zero hallucination).
+
+- [x] **9. Workspace Build Verification**
+  - [x] Backend TypeScript build (`tsc`): 0 errors.
+  - [x] Frontend Vite build (`tsc -b && vite build`): 0 errors.
+  - [x] Workspace orchestration build (`npm run build`): 0 errors.
+
+---
+
+## ⏩ Next Phase Preview: Phase 3.3 – Worker Confirmation & Multi-Record Subcollection Ingestion
 *(Do not begin until authorized)*
-- Gemini Function Calling / Structured Output schema to extract:
-  - Contractor / Employer name
-  - Work site / location
-  - Work date (`YYYY-MM-DD`)
-  - Regular hours and overtime hours
-  - Agreed daily / hourly rate in integer paise
-  - Amount paid and shortfall in integer paise
-- Ingestion into `workers/{uid}/employments` and `workers/{uid}/attendance` Firestore subcollections.
+- Worker confirmation flow and saving extracted draft records to Firestore subcollections:
+  - `workers/{uid}/employments`
+  - `workers/{uid}/attendance`
+  - `workers/{uid}/payments`
+- Linking attendance and payment records to active employment contracts.
+- Storing extracted evidence metadata in `workers/{uid}/evidence`.
+- Verification audit trails and manual correction history.

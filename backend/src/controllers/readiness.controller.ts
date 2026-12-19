@@ -14,16 +14,16 @@ let cachedReadiness: CachedReadiness | null = null;
 
 export const getReadinessStatus = async (req: Request, res: Response): Promise<void> => {
   const forceQuery = req.query.force === 'true';
-  const forceKey = (req.headers['x-readiness-key'] as string) || (req.query.key as string);
+  const forceKey = req.headers['x-readiness-key'] as string;
   const configuredForceKey = process.env.READINESS_FORCE_KEY || 'shramshield-admin-dev';
   const now = Date.now();
 
   let forceRefresh = false;
   if (forceQuery) {
-    if (forceKey !== configuredForceKey) {
+    if (!forceKey || forceKey !== configuredForceKey) {
       res.status(403).json({
         error: 'Forbidden',
-        message: 'Readiness force-refresh override requires administrative authorization via X-Readiness-Key or key parameter.',
+        message: 'Readiness force-refresh override requires administrative authorization via X-Readiness-Key header.',
       });
       return;
     }

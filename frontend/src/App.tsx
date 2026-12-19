@@ -12,6 +12,7 @@ import { RecordsView } from './pages/RecordsView';
 import { EvidenceView } from './pages/EvidenceView';
 import { WageProtectionView } from './pages/WageProtectionView';
 import { AssistantView } from './pages/AssistantView';
+import { GrievanceView } from './pages/GrievanceView';
 import { Shield, Loader2 } from 'lucide-react';
 
 const AppContent: React.FC = () => {
@@ -20,7 +21,7 @@ const AppContent: React.FC = () => {
   // Parse view from URL hash or default based on auth state
   const getViewFromHash = (): string => {
     const hash = window.location.hash.replace('#/', '').replace('#', '');
-    if (['login', 'register', 'forgot-password', 'profile', 'dashboard', 'diagnostics', 'voice-log', 'records', 'evidence', 'wages', 'assistant'].includes(hash)) {
+    if (['login', 'register', 'forgot-password', 'profile', 'dashboard', 'diagnostics', 'voice-log', 'records', 'evidence', 'wages', 'assistant', 'grievance'].includes(hash)) {
       return hash;
     }
     return user ? 'dashboard' : 'login';
@@ -46,7 +47,7 @@ const AppContent: React.FC = () => {
   // Auth routing enforcement
   useEffect(() => {
     if (!loading) {
-      if (!user && (currentView === 'dashboard' || currentView === 'profile' || currentView === 'voice-log' || currentView === 'records' || currentView === 'evidence' || currentView === 'wages' || currentView === 'assistant')) {
+      if (!user && (currentView === 'dashboard' || currentView === 'profile' || currentView === 'voice-log' || currentView === 'records' || currentView === 'evidence' || currentView === 'wages' || currentView === 'assistant' || currentView === 'grievance')) {
         navigateTo('login');
       } else if (user && (currentView === 'login' || currentView === 'register')) {
         navigateTo('dashboard');
@@ -90,6 +91,7 @@ const AppContent: React.FC = () => {
           {currentView === 'evidence' && <EvidenceView onNavigate={navigateTo} />}
           {currentView === 'wages' && <WageProtectionView onNavigate={navigateTo} />}
           {currentView === 'assistant' && <AssistantView onNavigate={navigateTo} />}
+          {currentView === 'grievance' && <GrievanceView onNavigate={navigateTo} />}
           {currentView === 'diagnostics' && <DiagnosticsView onNavigate={navigateTo} />}
         </main>
       </div>

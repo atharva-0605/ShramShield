@@ -21,6 +21,7 @@ import {
   Check,
   ChevronDown,
   ChevronUp,
+  FileSignature,
 } from 'lucide-react';
 
 interface WageProtectionViewProps {
@@ -533,13 +534,24 @@ export const WageProtectionView: React.FC<WageProtectionViewProps> = ({ onNaviga
                       </div>
 
                       {disc.status !== 'resolved' && (
-                        <button
-                          onClick={() => handleResolveDiscrepancy(disc.id)}
-                          disabled={resolvingId === disc.id}
-                          className="shrink-0 px-3 py-1.5 text-xs font-semibold bg-white border border-slate-200 hover:bg-slate-100 text-slate-700 rounded-lg transition-colors cursor-pointer"
-                        >
-                          {resolvingId === disc.id ? 'Resolving...' : 'Mark Resolved'}
-                        </button>
+                        <div className="shrink-0 flex items-center gap-2">
+                          {onNavigate && (
+                            <button
+                              onClick={() => onNavigate('grievance')}
+                              className="px-3 py-1.5 text-xs font-semibold bg-purple-50 hover:bg-purple-100 text-purple-800 border border-purple-200 rounded-lg transition-colors cursor-pointer flex items-center gap-1"
+                            >
+                              <FileSignature className="w-3.5 h-3.5 text-purple-700" />
+                              <span>Draft Grievance</span>
+                            </button>
+                          )}
+                          <button
+                            onClick={() => handleResolveDiscrepancy(disc.id)}
+                            disabled={resolvingId === disc.id}
+                            className="px-3 py-1.5 text-xs font-semibold bg-white border border-slate-200 hover:bg-slate-100 text-slate-700 rounded-lg transition-colors cursor-pointer"
+                          >
+                            {resolvingId === disc.id ? 'Resolving...' : 'Mark Resolved'}
+                          </button>
+                        </div>
                       )}
                     </div>
 

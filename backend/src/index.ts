@@ -9,6 +9,7 @@ import recordsRoutes from './routes/records.routes';
 import evidenceRoutes from './routes/evidence.routes';
 import wageRoutes from './routes/wage.routes';
 import assistantRoutes from './routes/assistant.routes';
+import grievanceRoutes from './routes/grievance.routes';
 import { errorHandler } from './middlewares/errorHandler';
 
 const app: Application = express();
@@ -32,6 +33,7 @@ app.use('/api/records', recordsRoutes);
 app.use('/api/evidence', evidenceRoutes);
 app.use('/api/wages', wageRoutes);
 app.use('/api/assistant', assistantRoutes);
+app.use('/api/grievances', grievanceRoutes);
 
 // Root route
 app.get('/', (_req: Request, res: Response) => {
@@ -49,6 +51,7 @@ app.get('/', (_req: Request, res: Response) => {
       evidenceExtract: '/api/evidence/extract',
       wageCalculate: '/api/wages/calculate',
       assistantChat: '/api/assistant/chat',
+      grievances: '/api/grievances',
     },
   });
 });

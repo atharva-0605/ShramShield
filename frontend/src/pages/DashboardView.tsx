@@ -20,6 +20,7 @@ import {
   Layers,
   FolderCheck,
   ShieldAlert,
+  FileSignature,
 } from 'lucide-react';
 
 interface DashboardViewProps {
@@ -251,6 +252,13 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onNavigate }) => {
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-2">
+            <button
+              onClick={() => onNavigate('grievance')}
+              className="px-3.5 py-1.5 text-xs font-semibold text-purple-900 bg-purple-100 hover:bg-purple-200 border border-purple-300 rounded-lg flex items-center gap-1.5 transition-colors cursor-pointer shadow-xs"
+            >
+              <FileSignature className="w-3.5 h-3.5 text-purple-700" />
+              <span>Draft Grievance</span>
+            </button>
             <button
               onClick={() => onNavigate('assistant')}
               className="px-3.5 py-1.5 text-xs font-semibold text-amber-900 bg-amber-100 hover:bg-amber-200 border border-amber-300 rounded-lg flex items-center gap-1.5 transition-colors cursor-pointer shadow-xs"

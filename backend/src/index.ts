@@ -1,0 +1,42 @@
+import express, { Application, Request, Response } from 'express';
+import cors from 'cors';
+import { config } from './config';
+import healthRoutes from './routes/health.routes';
+import { errorHandler } from './middlewares/errorHandler';
+
+const app: Application = express();
+
+// Middleware
+app.use(
+  cors({
+    origin: config.corsOrigin,
+    credentials: true,
+  })
+);
+app.use(express.json());
+app.use(express.urlencoded({ extended: true }));
+
+// Routes
+app.use('/api', healthRoutes);
+
+// Root route
+app.get('/', (_req: Request, res: Response) => {
+  res.json({
+    message: 'Welcome to ShramShield AI API',
+    description: 'AI-powered wage protection platform for informal and migrant workers',
+    docs: '/api/health',
+  });
+});
+
+// Error handling middleware
+app.use(errorHandler);
+
+// Start server if executed directly
+if (process.env.NODE_ENV !== 'test') {
+  app.listen(config.port, () => {
+    console.log(`[ShramShield Backend] Server running on port ${config.port} (${config.nodeEnv})`);
+    console.log(`[ShramShield Backend] Health check: http://localhost:${config.port}/api/health`);
+  });
+}
+
+export default app;

@@ -1,0 +1,22 @@
+{
+  "name": "shramshield-workspace",
+  "version": "0.1.0",
+  "description": "ShramShield AI - AI-powered wage protection platform for informal and migrant workers (Google Gemini 4 Sprints)",
+  "private": true,
+  "scripts": {
+    "dev:backend": "npm --prefix backend run dev",
+    "dev:frontend": "npm --prefix frontend run dev",
+    "build:backend": "npm --prefix backend run build",
+    "build:frontend": "npm --prefix frontend run build",
+    "build": "npm run build:backend && npm run build:frontend"
+  },
+  "keywords": [
+    "shramshield",
+    "gemini",
+    "wage-protection",
+    "migrant-workers",
+    "hackathon"
+  ],
+  "author": "ShramShield AI Team",
+  "license": "MIT"
+}

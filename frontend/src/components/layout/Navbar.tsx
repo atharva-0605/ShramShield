@@ -1,6 +1,6 @@
 import React from 'react';
 import { useAuth } from '../../context/AuthContext';
-import { Shield, User as UserIcon, LogOut, CheckCircle2, Globe, Activity, Mic, Layers, FileText, ShieldAlert, Scale, FileSignature } from 'lucide-react';
+import { Shield, User as UserIcon, LogOut, CheckCircle2, Globe, Activity, Mic, Layers, FileText, ShieldAlert, Scale, FileSignature, Home } from 'lucide-react';
 
 interface NavbarProps {
   currentView: string;
@@ -32,7 +32,7 @@ export const Navbar: React.FC<NavbarProps> = ({ currentView, onNavigate }) => {
           {/* Logo & Brand */}
           <div
             className="flex items-center gap-3 cursor-pointer group"
-            onClick={() => onNavigate(user ? 'dashboard' : 'login')}
+            onClick={() => onNavigate(user ? 'dashboard' : 'landing')}
           >
             <div className="w-10 h-10 rounded-xl bg-gradient-to-tr from-amber-600 to-amber-500 flex items-center justify-center text-white shadow-sm transition-transform group-hover:scale-105">
               <Shield className="w-5 h-5" />
@@ -191,7 +191,19 @@ export const Navbar: React.FC<NavbarProps> = ({ currentView, onNavigate }) => {
                 </button>
               </>
             ) : (
-              <div className="flex items-center gap-2">
+              <div className="flex items-center gap-1 sm:gap-2">
+                <button
+                  onClick={() => onNavigate('landing')}
+                  className={`px-3 py-1.5 rounded-lg text-sm font-medium transition-colors flex items-center gap-1.5 ${
+                    currentView === 'landing'
+                      ? 'bg-amber-50 text-amber-900 font-semibold'
+                      : 'text-slate-600 hover:text-slate-900 hover:bg-slate-50'
+                  }`}
+                >
+                  <Home className="w-4 h-4" />
+                  <span>Home</span>
+                </button>
+
                 <button
                   onClick={() => onNavigate('diagnostics')}
                   className={`px-3 py-1.5 rounded-lg text-sm font-medium transition-colors flex items-center gap-1.5 ${
@@ -201,7 +213,8 @@ export const Navbar: React.FC<NavbarProps> = ({ currentView, onNavigate }) => {
                   }`}
                 >
                   <Activity className="w-4 h-4" />
-                  <span>Status</span>
+                  <span className="hidden sm:inline">System Status</span>
+                  <span className="sm:hidden">Status</span>
                 </button>
 
                 <button

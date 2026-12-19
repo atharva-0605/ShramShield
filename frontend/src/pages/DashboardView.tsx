@@ -21,6 +21,8 @@ import {
   FolderCheck,
   ShieldAlert,
   FileSignature,
+  AlertTriangle,
+  Lock,
 } from 'lucide-react';
 
 interface DashboardViewProps {
@@ -418,33 +420,40 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onNavigate }) => {
         )}
       </div>
 
-      {/* Upcoming Modules Preview Section */}
-      <div>
-        <div className="mb-4">
-          <h2 className="text-lg font-bold text-slate-900 tracking-tight">Core Wage Protection Modules</h2>
-          <p className="text-xs text-slate-500">
-            Roadmap features launching in upcoming phases of Gemini 4 Sprints
+      {/* All Core Wage Protection Modules (Stages 1-8 Active) */}
+      <div className="space-y-4">
+        <div>
+          <div className="flex items-center gap-2">
+            <h2 className="text-lg font-bold text-slate-900 tracking-tight">Unified Wage Protection Suite</h2>
+            <span className="px-2.5 py-0.5 bg-amber-100 text-amber-900 text-[11px] font-semibold rounded-full border border-amber-300">
+              Stages 1–8 Active
+            </span>
+          </div>
+          <p className="text-xs text-slate-500 mt-0.5">
+            End-to-end voice capture, multimodal evidence extraction, statutory wage audits, and formal legal redressal.
           </p>
         </div>
 
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-          {/* Module 1: Voice Log (Active in Phase 3.1) */}
-          <div className="bg-white border-2 border-emerald-200 rounded-2xl p-6 shadow-xs relative hover:shadow-md transition-all">
-            <div className="w-12 h-12 rounded-xl bg-emerald-50 text-emerald-700 flex items-center justify-center mb-4">
-              <Mic className="w-6 h-6" />
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
+          {/* Module 1: Voice Log */}
+          <div className="bg-white border border-slate-200 rounded-2xl p-6 shadow-2xs hover:shadow-md transition-all flex flex-col justify-between">
+            <div className="space-y-3">
+              <div className="w-11 h-11 rounded-xl bg-emerald-50 text-emerald-700 flex items-center justify-center">
+                <Mic className="w-5 h-5" />
+              </div>
+              <div>
+                <div className="flex items-center gap-2">
+                  <h3 className="text-base font-bold text-slate-900">Voice-First Work Log</h3>
+                  <span className="px-2 py-0.5 bg-emerald-50 text-emerald-800 text-[10px] font-bold rounded-full border border-emerald-200">Active</span>
+                </div>
+                <p className="text-xs text-slate-500 leading-relaxed mt-1">
+                  Speak daily work hours, wage agreements, and contractor names in Hindi, Marathi, or English with Gemini multimodal transcription.
+                </p>
+              </div>
             </div>
-            <div className="flex items-center gap-2 mb-1">
-              <h3 className="text-base font-bold text-slate-900">Voice-First Work Log</h3>
-              <span className="px-2 py-0.5 bg-emerald-100 text-emerald-800 text-[11px] font-semibold rounded-full border border-emerald-200">
-                Phase 3.1 Active
-              </span>
-            </div>
-            <p className="text-xs text-slate-500 leading-relaxed mb-4">
-              Record daily work hours, contractor names, and wage agreements verbally in Hindi, Marathi, or English using Gemini multimodal audio transcription.
-            </p>
             <button
               onClick={() => onNavigate('voice-log')}
-              className="w-full py-2 px-3 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors shadow-xs"
+              className="mt-4 w-full py-2 px-3 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors shadow-2xs cursor-pointer"
             >
               <Mic className="w-3.5 h-3.5" />
               <span>Record Voice Log</span>
@@ -452,49 +461,165 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onNavigate }) => {
           </div>
 
           {/* Module 2: Evidence Vault */}
-          <div className="bg-white border-2 border-blue-200 rounded-2xl p-6 shadow-xs relative hover:shadow-md transition-all">
-            <div className="w-12 h-12 rounded-xl bg-blue-50 text-blue-700 flex items-center justify-center mb-4">
-              <FileText className="w-6 h-6" />
+          <div className="bg-white border border-slate-200 rounded-2xl p-6 shadow-2xs hover:shadow-md transition-all flex flex-col justify-between">
+            <div className="space-y-3">
+              <div className="w-11 h-11 rounded-xl bg-blue-50 text-blue-700 flex items-center justify-center">
+                <FileText className="w-5 h-5" />
+              </div>
+              <div>
+                <div className="flex items-center gap-2">
+                  <h3 className="text-base font-bold text-slate-900">Evidence Vault</h3>
+                  <span className="px-2 py-0.5 bg-blue-50 text-blue-800 text-[10px] font-bold rounded-full border border-blue-200">Active</span>
+                </div>
+                <p className="text-xs text-slate-500 leading-relaxed mt-1">
+                  Upload wage slips, attendance muster rolls, or WhatsApp chats. Gemini AI extracts fields and records SHA-256 cryptographic hashes.
+                </p>
+              </div>
             </div>
-            <div className="flex items-center gap-2 mb-1">
-              <h3 className="text-base font-bold text-slate-900">Multimodal Evidence Vault</h3>
-              <span className="px-2 py-0.5 bg-blue-100 text-blue-800 text-[11px] font-semibold rounded-full border border-blue-200">
-                Phase 4.2 Active
-              </span>
-            </div>
-            <p className="text-xs text-slate-500 leading-relaxed mb-4">
-              Upload photos of wage slips, attendance muster rolls, or WhatsApp chat screenshots. Gemini AI extracts values and securely links them to your contracts.
-            </p>
             <button
               onClick={() => onNavigate('evidence')}
-              className="w-full py-2 px-3 bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors shadow-xs"
+              className="mt-4 w-full py-2 px-3 bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors shadow-2xs cursor-pointer"
             >
               <FolderCheck className="w-3.5 h-3.5" />
               <span>Open Evidence Vault</span>
             </button>
           </div>
 
-          {/* Module 3: Labour Rights AI Assistant (Active in Stage 6) */}
-          <div className="bg-white border-2 border-amber-200 rounded-2xl p-6 shadow-xs relative hover:shadow-md transition-all">
-            <div className="w-12 h-12 rounded-xl bg-amber-50 text-amber-700 flex items-center justify-center mb-4">
-              <Scale className="w-6 h-6" />
+          {/* Module 3: Wage Protection & Audit */}
+          <div className="bg-white border border-slate-200 rounded-2xl p-6 shadow-2xs hover:shadow-md transition-all flex flex-col justify-between">
+            <div className="space-y-3">
+              <div className="w-11 h-11 rounded-xl bg-rose-50 text-rose-700 flex items-center justify-center">
+                <ShieldAlert className="w-5 h-5" />
+              </div>
+              <div>
+                <div className="flex items-center gap-2">
+                  <h3 className="text-base font-bold text-slate-900">Wage Protection Engine</h3>
+                  <span className="px-2 py-0.5 bg-rose-50 text-rose-800 text-[10px] font-bold rounded-full border border-rose-200">Active</span>
+                </div>
+                <p className="text-xs text-slate-500 leading-relaxed mt-1">
+                  Deterministic integer-paise calculations reconcile expected vs received wages, enforcing statutory 2x overtime rates under Code on Wages.
+                </p>
+              </div>
             </div>
-            <div className="flex items-center gap-2 mb-1">
-              <h3 className="text-base font-bold text-slate-900">Labour Rights AI Assistant</h3>
-              <span className="px-2 py-0.5 bg-amber-100 text-amber-800 text-[11px] font-semibold rounded-full border border-amber-200">
-                Stage 6 Active
-              </span>
+            <button
+              onClick={() => onNavigate('wages')}
+              className="mt-4 w-full py-2 px-3 bg-rose-600 hover:bg-rose-700 text-white rounded-xl text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors shadow-2xs cursor-pointer"
+            >
+              <ShieldAlert className="w-3.5 h-3.5" />
+              <span>Audit Wage Shortfalls</span>
+            </button>
+          </div>
+
+          {/* Module 4: Labour Rights Assistant */}
+          <div className="bg-white border border-slate-200 rounded-2xl p-6 shadow-2xs hover:shadow-md transition-all flex flex-col justify-between">
+            <div className="space-y-3">
+              <div className="w-11 h-11 rounded-xl bg-amber-50 text-amber-700 flex items-center justify-center">
+                <Scale className="w-5 h-5" />
+              </div>
+              <div>
+                <div className="flex items-center gap-2">
+                  <h3 className="text-base font-bold text-slate-900">Labour Rights Assistant</h3>
+                  <span className="px-2 py-0.5 bg-amber-50 text-amber-800 text-[10px] font-bold rounded-full border border-amber-200">Active</span>
+                </div>
+                <p className="text-xs text-slate-500 leading-relaxed mt-1">
+                  Grounded legal information assistant powered by Gemini RAG and verified Indian statutory gazettes with clickable citations.
+                </p>
+              </div>
             </div>
-            <p className="text-xs text-slate-500 leading-relaxed mb-4">
-              Grounded legal information assistant powered by Gemini RAG and official Indian statutes (Code on Wages, OSH Code, DLSA Free Legal Aid).
-            </p>
             <button
               onClick={() => onNavigate('assistant')}
-              className="w-full py-2 px-3 bg-amber-600 hover:bg-amber-700 text-white rounded-xl text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors shadow-xs"
+              className="mt-4 w-full py-2 px-3 bg-amber-600 hover:bg-amber-700 text-white rounded-xl text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors shadow-2xs cursor-pointer"
             >
               <Scale className="w-3.5 h-3.5" />
-              <span>Ask Legal Rights Assistant</span>
+              <span>Ask Legal Assistant</span>
             </button>
+          </div>
+
+          {/* Module 5: Grievance Drafter */}
+          <div className="bg-white border border-slate-200 rounded-2xl p-6 shadow-2xs hover:shadow-md transition-all flex flex-col justify-between">
+            <div className="space-y-3">
+              <div className="w-11 h-11 rounded-xl bg-purple-50 text-purple-700 flex items-center justify-center">
+                <FileSignature className="w-5 h-5" />
+              </div>
+              <div>
+                <div className="flex items-center gap-2">
+                  <h3 className="text-base font-bold text-slate-900">Grievance Assistance</h3>
+                  <span className="px-2 py-0.5 bg-purple-50 text-purple-800 text-[10px] font-bold rounded-full border border-purple-200">Active</span>
+                </div>
+                <p className="text-xs text-slate-500 leading-relaxed mt-1">
+                  Generate structured grievance petitions in English, Hindi, or Marathi with Devanagari Unicode PDF downloads for Labour Commissioners & DLSA.
+                </p>
+              </div>
+            </div>
+            <button
+              onClick={() => onNavigate('grievance')}
+              className="mt-4 w-full py-2 px-3 bg-purple-600 hover:bg-purple-700 text-white rounded-xl text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors shadow-2xs cursor-pointer"
+            >
+              <FileSignature className="w-3.5 h-3.5" />
+              <span>Draft Grievance Petition</span>
+            </button>
+          </div>
+
+          {/* Module 6: Employment Records */}
+          <div className="bg-white border border-slate-200 rounded-2xl p-6 shadow-2xs hover:shadow-md transition-all flex flex-col justify-between">
+            <div className="space-y-3">
+              <div className="w-11 h-11 rounded-xl bg-slate-100 text-slate-700 flex items-center justify-center">
+                <Layers className="w-5 h-5" />
+              </div>
+              <div>
+                <div className="flex items-center gap-2">
+                  <h3 className="text-base font-bold text-slate-900">Employment Hub</h3>
+                  <span className="px-2 py-0.5 bg-slate-100 text-slate-800 text-[10px] font-bold rounded-full border border-slate-200">Active</span>
+                </div>
+                <p className="text-xs text-slate-500 leading-relaxed mt-1">
+                  Manage worker-owned employment agreements, daily muster attendance logs, payments, and employer balances with full edit & delete controls.
+                </p>
+              </div>
+            </div>
+            <button
+              onClick={() => onNavigate('records')}
+              className="mt-4 w-full py-2 px-3 bg-slate-800 hover:bg-slate-900 text-white rounded-xl text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors shadow-2xs cursor-pointer"
+            >
+              <Layers className="w-3.5 h-3.5" />
+              <span>Manage Records</span>
+            </button>
+          </div>
+        </div>
+      </div>
+
+      {/* Statutory Disclaimers & Data Integrity Notice */}
+      <div className="bg-slate-50 border border-slate-200 rounded-2xl p-6 space-y-3 text-xs text-slate-600">
+        <div className="flex items-center gap-2 font-bold text-slate-900">
+          <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0" />
+          <span>Statutory Disclaimers & Worker Data Privacy Notice</span>
+        </div>
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-[11px] leading-relaxed">
+          <div className="space-y-1">
+            <span className="font-semibold text-slate-800">Draft Petitions & Conciliation:</span>
+            <p>
+              Generated grievance letters are preliminary drafts requiring worker confirmation and signature prior to filing. ShramShield AI is not a law firm; consult DLSA or trade union representatives for legal representation.
+            </p>
+          </div>
+          <div className="space-y-1">
+            <span className="font-semibold text-slate-800">Deterministic Wage Estimates:</span>
+            <p>
+              Calculated wage shortfalls and overtime amounts are deterministic estimates based on worker-confirmed inputs and statutory minimums under the Code on Wages, 2019.
+            </p>
+          </div>
+          <div className="space-y-1">
+            <span className="font-semibold text-slate-800">Worker-Confirmed vs Verified Evidence:</span>
+            <p>
+              Self-reported voice logs reflect worker confirmation and are distinctly categorized from third-party documentary proof such as bank statements or official contractor muster rolls.
+            </p>
+          </div>
+          <div className="space-y-1">
+            <span className="font-semibold text-slate-800">Zero Permanent Evidence File Storage:</span>
+            <p className="flex items-center gap-1.5">
+              <Lock className="w-3 h-3 text-blue-600 shrink-0" />
+              <span>
+                Original evidence files (images/PDFs) are securely analyzed in memory and immediately discarded. Only structured field extractions and cryptographic SHA-256 hashes are preserved.
+              </span>
+            </p>
           </div>
         </div>
       </div>

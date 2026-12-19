@@ -13,6 +13,7 @@ import { EvidenceView } from './pages/EvidenceView';
 import { WageProtectionView } from './pages/WageProtectionView';
 import { AssistantView } from './pages/AssistantView';
 import { GrievanceView } from './pages/GrievanceView';
+import { LandingView } from './pages/LandingView';
 import { Shield, Loader2 } from 'lucide-react';
 
 const AppContent: React.FC = () => {
@@ -21,10 +22,10 @@ const AppContent: React.FC = () => {
   // Parse view from URL hash or default based on auth state
   const getViewFromHash = (): string => {
     const hash = window.location.hash.replace('#/', '').replace('#', '');
-    if (['login', 'register', 'forgot-password', 'profile', 'dashboard', 'diagnostics', 'voice-log', 'records', 'evidence', 'wages', 'assistant', 'grievance'].includes(hash)) {
+    if (['landing', 'login', 'register', 'forgot-password', 'profile', 'dashboard', 'diagnostics', 'voice-log', 'records', 'evidence', 'wages', 'assistant', 'grievance'].includes(hash)) {
       return hash;
     }
-    return user ? 'dashboard' : 'login';
+    return user ? 'dashboard' : 'landing';
   };
 
   const [currentView, setCurrentView] = useState<string>(getViewFromHash);
@@ -49,7 +50,7 @@ const AppContent: React.FC = () => {
     if (!loading) {
       if (!user && (currentView === 'dashboard' || currentView === 'profile' || currentView === 'voice-log' || currentView === 'records' || currentView === 'evidence' || currentView === 'wages' || currentView === 'assistant' || currentView === 'grievance')) {
         navigateTo('login');
-      } else if (user && (currentView === 'login' || currentView === 'register')) {
+      } else if (user && (currentView === 'login' || currentView === 'register' || currentView === 'landing')) {
         navigateTo('dashboard');
       }
     }
@@ -81,6 +82,7 @@ const AppContent: React.FC = () => {
         <Navbar currentView={currentView} onNavigate={navigateTo} />
 
         <main className="transition-opacity duration-200">
+          {currentView === 'landing' && <LandingView onNavigate={navigateTo} />}
           {currentView === 'login' && <LoginView onNavigate={navigateTo} />}
           {currentView === 'register' && <RegisterView onNavigate={navigateTo} />}
           {currentView === 'forgot-password' && <ForgotPasswordView onNavigate={navigateTo} />}
@@ -106,9 +108,9 @@ const AppContent: React.FC = () => {
             <span>Google Gemini 4 Sprints</span>
           </div>
           <div className="flex items-center gap-4">
-            <span>Phase 4.1: Multimodal Evidence Upload & Gemini AI Extraction</span>
+            <span>Stage 8: Professional Website & Complete Frontend Integration</span>
             <span>•</span>
-            <span>Gemini Multimodal Verified</span>
+            <span>Google Gemini 4 Sprints Final MVP</span>
           </div>
         </div>
       </footer>

@@ -1,7 +1,7 @@
 # ShramShield AI – Development Task & Phase Tracker
 > **Project:** AI-powered wage protection platform for informal and migrant workers  
 > **Event:** Google Gemini 4 Sprints  
-> **Current Status:** Phase 3.2 Completed  
+> **Current Status:** Phase 4.1 Completed  
 
 ---
 
@@ -15,12 +15,12 @@
 | **Phase 2.2** | Firestore Database Schema & Secure Data Management | ✅ **COMPLETED** |
 | **Phase 3.1** | Multilingual Voice & Text Processing | ✅ **COMPLETED** |
 | **Phase 3.2** | Gemini Structured Employment Information Extraction | ✅ **COMPLETED** |
-| **Phase 3.3** | Worker Confirmation & Multi-Record Subcollection Ingestion | ⏳ Pending |
-| **Phase 3.4** | Multimodal Evidence Extraction (Gemini Vision) | ⏳ Pending |
-| **Phase 3.5** | Wage Discrepancy Detection & Statutory Wage Audit Engine | ⏳ Pending |
-| **Phase 3.6** | Source-Backed Labour Rights Guidance & Grievance Generator | ⏳ Pending |
-| **Phase 4.1** | Cloud Storage Activation & Cloud Run Deployment | ⏳ Pending |
-| **Phase 4.2** | End-to-End Evaluation, Verification & Demo Delivery | ⏳ Pending |
+| **Phase 3.3** | Worker Confirmation & Multi-Record Subcollection Ingestion | ✅ **COMPLETED** |
+| **Phase 4.1** | Multimodal Evidence Upload & Gemini AI Extraction | ✅ **COMPLETED** |
+| **Phase 4.2** | Evidence Confirmation, Subcollection Linking & Metadata Persistence | ⏳ Pending |
+| **Phase 4.3** | Wage Discrepancy Detection & Statutory Wage Audit Engine | ⏳ Pending |
+| **Phase 4.4** | Source-Backed Labour Rights Guidance & Grievance Generator | ⏳ Pending |
+| **Phase 4.5** | End-to-End Evaluation, Verification & Cloud Run Deployment | ⏳ Pending |
 
 ---
 
@@ -341,9 +341,74 @@
 
 ---
 
-## ⏩ Next Phase Preview: Stage 4 – Multimodal Evidence Extraction & Wage Discrepancy Detection
+## 🎯 Phase 4.1 – Multimodal Evidence Upload & Gemini AI Extraction (Detailed)
+
+- [x] **1. Strongly Typed Evidence Contracts**
+  - [x] Created `backend/src/types/evidence.types.ts` defining `EvidenceDocumentType`, `DocumentLegibility`, `ConfidenceLevel`, `ExtractedDocumentData`, `EvidenceFileMetadata`, and `EvidenceAnalysisResponse`.
+  - [x] Defined structured nested models for `ExtractedDocumentDates`, `ExtractedDocumentHours`, `ExtractedDocumentWages`, and `ExtractedDocumentPayment`.
+
+- [x] **2. Cryptographic SHA-256 Fingerprint & Magic Bytes Validation**
+  - [x] Created `backend/src/utils/fileValidation.utils.ts`.
+  - [x] Implemented `detectMagicMimeType` validating first 4–12 magic bytes for JPEG (`FF D8 FF`), PNG (`89 50 4E 47 0D 0A 1A 0A`), WebP (`RIFF...WEBP`), and PDF (`%PDF-`).
+  - [x] Prevented file extension spoofing; rejected corrupted or unsupported formats with HTTP 400.
+  - [x] Computed cryptographic SHA-256 hash using Node `crypto.createHash('sha256')`.
+  - [x] Enforced strict 10 MB file size limit.
+
+- [x] **3. Multimodal Extraction Service & Gemini API Integration**
+  - [x] Created `backend/src/services/evidenceExtraction.service.ts` using `@google/genai` `inlineData` buffers.
+  - [x] Prompt Injection Defense: Explicitly instructed model that all document text and images are passive, untrusted visual data.
+  - [x] Zero-Fabrication Directives: Prohibited inventing employer names, wages, or dates from illegible segments.
+  - [x] Normalized all extracted monetary values to integer paise using `safeRupeesToPaise`.
+  - [x] Produced multilingual clarification prompts in English, Hindi, and Marathi (`en`, `hi`, `mr`).
+
+- [x] **4. Authenticated Controller & API Routing**
+  - [x] Created `backend/src/controllers/evidence.controller.ts` and `backend/src/routes/evidence.routes.ts`.
+  - [x] Mounted `POST /api/evidence/extract` under `/api/evidence` in `backend/src/index.ts`.
+  - [x] Enforced verified Firebase ID token authentication via `requireAuth`.
+  - [x] Enforced explicit worker consent requirement (`userConsent: true`).
+  - [x] Disclosed in-memory retention policy: *"In-memory processing only. Original file discarded immediately; zero persistent storage."*
+
+- [x] **5. Frontend Multimodal Evidence Upload & Preview UI**
+  - [x] Created `frontend/src/types/evidence.types.ts` and `frontend/src/services/evidence.service.ts`.
+  - [x] Created `frontend/src/pages/EvidenceView.tsx` (`#/evidence`) with:
+    - Drag-and-drop file upload zone supporting JPEG, PNG, WebP, and PDF.
+    - Camera capture button with `capture="environment"`.
+    - Live thumbnail / PDF preview.
+    - Mandatory worker consent checkbox.
+    - Privacy guarantee badge detailing in-memory processing and zero cloud storage retention.
+    - Copyable SHA-256 cryptographic fingerprint badge.
+    - Document type and legibility indicators.
+    - Tabbed multilingual clarification questions (EN, HI, MR).
+    - Fully editable extraction fields for employer, dates, hours, and wages.
+  - [x] Added "Evidence" navigation link to `frontend/src/components/layout/Navbar.tsx`.
+  - [x] Added "Upload Evidence" action button to `frontend/src/pages/DashboardView.tsx`.
+  - [x] Mounted route `#/evidence` in `frontend/src/App.tsx`.
+
+- [x] **6. Live Automated Verification Suite**
+  - [x] Created and executed `scratch/verify-phase4-1.js` verifying 11 live test scenarios:
+    - Test 1: Authentication enforcement (401 Unauthorized without token).
+    - Test 2: Worker consent requirement (400 Bad Request on `userConsent: false`).
+    - Test 3: Magic bytes file format validation (400 on fake/corrupt extensions).
+    - Test 4: File size limit enforcement (400 on files > 10MB).
+    - Test 5: SHA-256 fingerprint verification and retention policy disclosure.
+    - Test 6: Live Gemini Multimodal extraction of formal wage slip (`wageslip.png`) - extracted Sharma Constructions, ₹17,600 net pay, 26 days, 12 OT hrs.
+    - Test 7: Live Gemini Multimodal extraction of handwritten work diary (`diary.png`) - extracted Rajesh Contractor, Suresh Yadav, 32 reg hrs, 5 OT hrs, ₹500 rate.
+    - Test 8: Live Gemini Multimodal extraction of PDF payment voucher (`contractor.pdf`) - parsed vector text, extracted ₹4,500 with UTR HDFC987654321.
+    - Test 9: Zero-hallucination verification on blurry document (`blurry.png`) - classified as `illegible` with zero fabricated wages.
+    - Test 10: Unrelated image classification (`unrelated.png`) - classified as `isEmploymentRelated: false` and `documentType: 'unrelated'`.
+    - Test 11: Multilingual clarification prompts validation in English, Hindi, and Marathi.
+    - Verified 11 passed, 0 failed. Full teardown and test user cleanup.
+
+- [x] **7. Full Workspace Build Verification**
+  - [x] Backend TypeScript build (`tsc`): 0 errors.
+  - [x] Frontend Vite build (`tsc -b && vite build`): 0 errors.
+  - [x] Root workspace build (`npm run build`): 0 errors.
+
+---
+
+## ⏩ Next Phase Preview: Phase 4.2 – Evidence Confirmation, Subcollection Linking & Metadata Persistence
 *(Do not begin until authorized)*
-- Stage 4.1: Multimodal Evidence Ingestion (document upload/photographs of muster rolls, wage slips, payment receipts).
-- Stage 4.2: Gemini Vision multimodal evidence extraction.
-- Stage 4.3: Wage discrepancy analysis engine comparing promised vs. actual wages, statutory minimum wages, and overtime calculations.
-- Stage 4.4: Labour rights guidance RAG & grievance generation.
+- Worker review and confirmation of extracted evidence metadata.
+- Persistence of verified evidence records into `workers/{uid}/evidence` Firestore subcollection.
+- Linking confirmed evidence records to existing employment agreements (`employmentId`).
+- Preserving SHA-256 hashes, OCR snippets, and legibility status without persistent original file storage.

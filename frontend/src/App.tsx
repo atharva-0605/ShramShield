@@ -9,6 +9,7 @@ import { DashboardView } from './pages/DashboardView';
 import { DiagnosticsView } from './pages/DiagnosticsView';
 import { VoiceLoggingView } from './pages/VoiceLoggingView';
 import { RecordsView } from './pages/RecordsView';
+import { EvidenceView } from './pages/EvidenceView';
 import { Shield, Loader2 } from 'lucide-react';
 
 const AppContent: React.FC = () => {
@@ -17,7 +18,7 @@ const AppContent: React.FC = () => {
   // Parse view from URL hash or default based on auth state
   const getViewFromHash = (): string => {
     const hash = window.location.hash.replace('#/', '').replace('#', '');
-    if (['login', 'register', 'forgot-password', 'profile', 'dashboard', 'diagnostics', 'voice-log', 'records'].includes(hash)) {
+    if (['login', 'register', 'forgot-password', 'profile', 'dashboard', 'diagnostics', 'voice-log', 'records', 'evidence'].includes(hash)) {
       return hash;
     }
     return user ? 'dashboard' : 'login';
@@ -43,7 +44,7 @@ const AppContent: React.FC = () => {
   // Auth routing enforcement
   useEffect(() => {
     if (!loading) {
-      if (!user && (currentView === 'dashboard' || currentView === 'profile' || currentView === 'voice-log' || currentView === 'records')) {
+      if (!user && (currentView === 'dashboard' || currentView === 'profile' || currentView === 'voice-log' || currentView === 'records' || currentView === 'evidence')) {
         navigateTo('login');
       } else if (user && (currentView === 'login' || currentView === 'register')) {
         navigateTo('dashboard');
@@ -84,6 +85,7 @@ const AppContent: React.FC = () => {
           {currentView === 'dashboard' && <DashboardView onNavigate={navigateTo} />}
           {currentView === 'voice-log' && <VoiceLoggingView />}
           {currentView === 'records' && <RecordsView onNavigate={navigateTo} />}
+          {currentView === 'evidence' && <EvidenceView onNavigate={navigateTo} />}
           {currentView === 'diagnostics' && <DiagnosticsView onNavigate={navigateTo} />}
         </main>
       </div>
@@ -98,7 +100,7 @@ const AppContent: React.FC = () => {
             <span>Google Gemini 4 Sprints</span>
           </div>
           <div className="flex items-center gap-4">
-            <span>Phase 3.1: Multilingual Voice & Text Processing</span>
+            <span>Phase 4.1: Multimodal Evidence Upload & Gemini AI Extraction</span>
             <span>•</span>
             <span>Gemini Multimodal Verified</span>
           </div>

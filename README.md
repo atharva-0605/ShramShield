@@ -438,6 +438,52 @@ Phase 3.3 completes the voice-to-database lifecycle by allowing informal and mig
 
 ---
 
+## 📷 Phase 4.1 – Multimodal Evidence Upload & Gemini AI Extraction
+
+Phase 4.1 introduces intelligent multimodal evidence extraction, enabling informal and migrant workers to photograph or upload wage-related documents to substantiate their wage claims with high extraction fidelity:
+
+1. **Supported Document Types & Real-World Inputs**:
+   - **Wage Slips & Salary Vouchers**: Base pay, gross earnings, itemized deductions, net disbursements, wage periods.
+   - **Handwritten Work Diaries & Khata Books**: Informal daily logs maintained by thekedars or workers tracking daily attendance, daily rates (*dihadi*), and overtime (*ghante*).
+   - **Muster Rolls & Attendance Sheets**: Contractor registers, signed rosters, regular and overtime hours.
+   - **Payment Receipts & UPI Screenshots**: Bank transfer slips, payment vouchers, transaction references (UTR), payment modes.
+   - **WhatsApp Chat Logs**: Employment arrangements, agreed wage promises, and settlement dialogues.
+
+2. **In-Memory Privacy Architecture (Zero Cloud Storage Billing)**:
+   - Original document files are processed **strictly in memory** via base64 buffer inspection.
+   - Original files are **never written to persistent storage** and are discarded immediately following analysis, ensuring zero Cloud Storage costs and preserving worker privacy.
+   - Every file receives a cryptographic **SHA-256 fingerprint** computed on the raw decoded buffer for tamper-evident record tracking.
+
+3. **Rigorous File Validation & Magic Bytes Inspection**:
+   - `detectMagicMimeType` directly inspects the first 4–12 magic bytes of the file buffer to prevent file-extension spoofing (validating JPEG `FF D8 FF`, PNG `89 50 4E 47`, WebP `RIFF...WEBP`, and PDF `%PDF-`).
+   - Rejects unreadable, corrupt, or spoofed formats with HTTP 400 (`Unsupported or unrecognized file format`).
+   - Enforces a 10 MB maximum file size limit with HTTP 400 (`File size exceeds maximum allowed limit`).
+
+4. **Prompt Injection Hardening & Zero-Fabrication Safeguards**:
+   - Document images are treated strictly as passive, untrusted visual data.
+   - System prompts forbid executing embedded commands or instructions present in document text.
+   - If documents are illegible or smudged, Gemini explicitly grades `documentLegibility: 'illegible'` and populates `missingFields` without fabricating numbers or employer identities.
+   - Unrelated images (nature, selfies) are safely classified as `isEmploymentRelated: false` and `documentType: 'unrelated'`.
+
+5. **Strict Structured Schemas & Integer Paise Normalization**:
+   - Returns structured JSON containing employer name, worker name, contractor contact, dates, hours (`regularHours`, `overtimeHours`, `daysWorked`), wages (`grossAmountPaise`, `netAmountPaise`, `deductionsPaise`, `wageRatePaise`), payment mode, and transaction reference.
+   - All monetary amounts are deterministically converted into integer paise (`1 INR = 100 paise`) via `safeRupeesToPaise`.
+
+6. **Multilingual Worker Clarification Prompts**:
+   - Generates empathetic, actionable questions in English (`en`), Hindi (`hi`), and Marathi (`mr`) targeting missing or ambiguous values (e.g. missing contractor phone number or unstated deduction reasons).
+
+7. **Worker Consent & Authenticated API**:
+   - `POST /api/evidence/extract`: Requires verified Firebase ID token authentication (`requireAuth`) and explicit `userConsent: true`.
+   - Returns `authenticityDisclaimer` clearly stating that AI extraction does not establish legal authenticity and must be verified by the worker.
+
+8. **Mobile-First Evidence Upload UI (`#/evidence`)**:
+   - Drag-and-drop file upload zone supporting images and PDFs.
+   - Camera capture button with `capture="environment"` for direct smartphone document photography.
+   - Real-time in-memory privacy disclosure badge.
+   - Interactive verification card with copyable SHA-256 fingerprint, document type badges, legibility indicators, tabbed multilingual clarification questions, and editable fields for worker review.
+
+---
+
 ## 📜 Development Roadmap
 
 Track live phase-by-phase implementation progress in [task.md](file:///c:/Users/DELL/Desktop/ShramShield/task.md).
@@ -448,12 +494,12 @@ Track live phase-by-phase implementation progress in [task.md](file:///c:/Users/
 - [x] **Phase 2.2**: Firestore Database Schema & Secure Data Management
 - [x] **Phase 3.1**: Multilingual Voice & Text Processing
 - [x] **Phase 3.2**: Gemini Structured Employment Information Extraction
-- [x] **Phase 3.3**: Worker Confirmation, Persistent Storage & Employment Management *(Completed)*
-- [ ] **Stage 4.1**: Multimodal Evidence Extraction (Gemini Vision)
-- [ ] **Stage 4.2**: Wage Discrepancy Detection & Statutory Wage Audit Engine
-- [ ] **Stage 4.3**: Source-Backed Labour Rights Guidance & Grievance Generator
-- [ ] **Stage 4.4**: Cloud Storage Activation & Cloud Run Deployment
-- [ ] **Stage 4.5**: End-to-End Evaluation, Verification & Demo Delivery
+- [x] **Phase 3.3**: Worker Confirmation, Persistent Storage & Employment Management
+- [x] **Phase 4.1**: Multimodal Evidence Upload & Gemini AI Extraction *(Completed)*
+- [ ] **Phase 4.2**: Evidence Confirmation, Subcollection Linking & Audit Trail Persistence
+- [ ] **Phase 4.3**: Wage Discrepancy Detection & Statutory Wage Audit Engine
+- [ ] **Phase 4.4**: Source-Backed Labour Rights Guidance & Grievance Generator
+- [ ] **Phase 4.5**: End-to-End Evaluation, Verification & Demo Delivery
 
 ---
 

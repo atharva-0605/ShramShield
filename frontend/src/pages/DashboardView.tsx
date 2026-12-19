@@ -237,7 +237,14 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onNavigate }) => {
               Real-time Firestore aggregated logs from your voice-logged attendance and wage payments.
             </p>
           </div>
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              onClick={() => onNavigate('evidence')}
+              className="px-3.5 py-1.5 text-xs font-semibold text-blue-800 bg-blue-50 hover:bg-blue-100 border border-blue-200 rounded-lg flex items-center gap-1.5 transition-colors"
+            >
+              <FileText className="w-3.5 h-3.5" />
+              <span>Upload Evidence</span>
+            </button>
             <button
               onClick={() => onNavigate('records')}
               className="px-3.5 py-1.5 text-xs font-semibold text-amber-800 bg-amber-50 hover:bg-amber-100 border border-amber-200 rounded-lg flex items-center gap-1.5 transition-colors"

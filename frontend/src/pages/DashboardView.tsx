@@ -19,6 +19,7 @@ import {
   IndianRupee,
   Layers,
   FolderCheck,
+  ShieldAlert,
 } from 'lucide-react';
 
 interface DashboardViewProps {
@@ -224,7 +225,12 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onNavigate }) => {
             </div>
             <div className="flex items-center justify-between text-slate-700">
               <span>Discrepancy Alerts</span>
-              <span className="font-semibold text-slate-900">0 flags (Phase 5.1)</span>
+              <button
+                onClick={() => onNavigate('wages')}
+                className="font-semibold text-rose-600 hover:text-rose-700 hover:underline cursor-pointer flex items-center gap-1"
+              >
+                <span>Audit & Protect Wages</span>
+              </button>
             </div>
           </div>
         </div>
@@ -245,6 +251,13 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onNavigate }) => {
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-2">
+            <button
+              onClick={() => onNavigate('wages')}
+              className="px-3.5 py-1.5 text-xs font-bold text-white bg-rose-600 hover:bg-rose-700 rounded-lg flex items-center gap-1.5 transition-colors shadow-xs cursor-pointer"
+            >
+              <ShieldAlert className="w-3.5 h-3.5" />
+              <span>Wage Audit</span>
+            </button>
             <button
               onClick={() => onNavigate('evidence')}
               className="px-3.5 py-1.5 text-xs font-semibold text-blue-800 bg-blue-50 hover:bg-blue-100 border border-blue-200 rounded-lg flex items-center gap-1.5 transition-colors"

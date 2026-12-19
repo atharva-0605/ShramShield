@@ -1,6 +1,6 @@
 import React from 'react';
 import { useAuth } from '../../context/AuthContext';
-import { Shield, User as UserIcon, LogOut, CheckCircle2, Globe, Activity, Mic, Layers, FileText } from 'lucide-react';
+import { Shield, User as UserIcon, LogOut, CheckCircle2, Globe, Activity, Mic, Layers, FileText, ShieldAlert } from 'lucide-react';
 
 interface NavbarProps {
   currentView: string;
@@ -98,6 +98,18 @@ export const Navbar: React.FC<NavbarProps> = ({ currentView, onNavigate }) => {
                   >
                     <FileText className="w-4 h-4 text-blue-600" />
                     <span>Evidence</span>
+                  </button>
+
+                  <button
+                    onClick={() => onNavigate('wages')}
+                    className={`px-3 py-1.5 rounded-lg text-sm font-medium transition-colors flex items-center gap-1.5 ${
+                      currentView === 'wages'
+                        ? 'bg-rose-50 text-rose-900 font-semibold border border-rose-200'
+                        : 'text-slate-600 hover:text-slate-900 hover:bg-slate-50'
+                    }`}
+                  >
+                    <ShieldAlert className="w-4 h-4 text-rose-600" />
+                    <span>Wage Protection</span>
                   </button>
 
                   <button

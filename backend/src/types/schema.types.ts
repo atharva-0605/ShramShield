@@ -107,6 +107,9 @@ export interface EmploymentRecord {
   occupation: string;
   wageType: WageType;
   agreedRatePaise: number; // integer paise
+  overtimeRatePaise?: number; // integer paise per overtime hour (optional)
+  standardHoursPerDay?: number; // standard daily work hours, default 8 (optional)
+  pieceRateUnit?: string; // unit name for piece-rate e.g. "meter", "brick", "sqft" (optional)
   startDate: string; // YYYY-MM-DD
   endDate?: string; // YYYY-MM-DD
   evidenceIds?: string[];
@@ -127,6 +130,10 @@ export interface AttendanceRecord {
   workDate: string; // YYYY-MM-DD
   regularHours: number; // e.g. 8.0
   overtimeHours: number; // e.g. 2.0
+  completedUnits?: number; // e.g. 50 (for piece-rate agreements)
+  unitType?: string; // e.g. "brick", "meter"
+  deductionsPaise?: number; // optional day-level deduction (advance/food)
+  deductionReason?: string;
   status: AttendanceStatus;
   siteName?: string;
   contractorName?: string;
@@ -154,6 +161,7 @@ export interface PaymentRecord {
   deductionReason?: string;
   paymentMode: PaymentMode;
   paymentStatus: PaymentStatus;
+  isPromisedPayment?: boolean; // explicit flag for promised or pending payments
   payerName?: string;
   notes?: string;
   transactionReference?: string;
@@ -223,6 +231,23 @@ export interface WageDiscrepancy {
   legalBasis?: string; // e.g. Code on Wages, 2019
   severity: DiscrepancySeverity;
   status: DiscrepancyStatus;
+  title?: string;
+  description?: string;
+  sourceRecordIds?: {
+    employmentId?: string;
+    attendanceIds?: string[];
+    paymentIds?: string[];
+  };
+  aiExplanation?: {
+    en: string;
+    hi: string;
+    mr: string;
+  };
+  suggestedActions?: {
+    en: string[];
+    hi: string[];
+    mr: string[];
+  };
   resolvedAt?: string;
   createdAt: string;
   updatedAt: string;

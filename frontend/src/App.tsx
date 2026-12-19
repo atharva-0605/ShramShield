@@ -10,6 +10,7 @@ import { DiagnosticsView } from './pages/DiagnosticsView';
 import { VoiceLoggingView } from './pages/VoiceLoggingView';
 import { RecordsView } from './pages/RecordsView';
 import { EvidenceView } from './pages/EvidenceView';
+import { WageProtectionView } from './pages/WageProtectionView';
 import { Shield, Loader2 } from 'lucide-react';
 
 const AppContent: React.FC = () => {
@@ -18,7 +19,7 @@ const AppContent: React.FC = () => {
   // Parse view from URL hash or default based on auth state
   const getViewFromHash = (): string => {
     const hash = window.location.hash.replace('#/', '').replace('#', '');
-    if (['login', 'register', 'forgot-password', 'profile', 'dashboard', 'diagnostics', 'voice-log', 'records', 'evidence'].includes(hash)) {
+    if (['login', 'register', 'forgot-password', 'profile', 'dashboard', 'diagnostics', 'voice-log', 'records', 'evidence', 'wages'].includes(hash)) {
       return hash;
     }
     return user ? 'dashboard' : 'login';
@@ -44,7 +45,7 @@ const AppContent: React.FC = () => {
   // Auth routing enforcement
   useEffect(() => {
     if (!loading) {
-      if (!user && (currentView === 'dashboard' || currentView === 'profile' || currentView === 'voice-log' || currentView === 'records' || currentView === 'evidence')) {
+      if (!user && (currentView === 'dashboard' || currentView === 'profile' || currentView === 'voice-log' || currentView === 'records' || currentView === 'evidence' || currentView === 'wages')) {
         navigateTo('login');
       } else if (user && (currentView === 'login' || currentView === 'register')) {
         navigateTo('dashboard');
@@ -86,6 +87,7 @@ const AppContent: React.FC = () => {
           {currentView === 'voice-log' && <VoiceLoggingView />}
           {currentView === 'records' && <RecordsView onNavigate={navigateTo} />}
           {currentView === 'evidence' && <EvidenceView onNavigate={navigateTo} />}
+          {currentView === 'wages' && <WageProtectionView onNavigate={navigateTo} />}
           {currentView === 'diagnostics' && <DiagnosticsView onNavigate={navigateTo} />}
         </main>
       </div>

@@ -484,6 +484,47 @@ Phase 4.1 introduces intelligent multimodal evidence extraction, enabling inform
 
 ---
 
+## 🔒 Phase 4.2 – Evidence Confirmation, Persistence & Employment Linking
+
+Phase 4.2 introduces end-to-end evidence confirmation, cryptographic deduplication, bidirectional employment record linking, and an interactive worker Evidence Vault:
+
+1. **Explicit Worker Review & Confirmation**:
+   - Extracted document data is reviewed and verified by the worker prior to persistent storage.
+   - Worker can adjust employer names, confirmed dates, daily rates, received payment amounts, and add contextual worker notes.
+   - Saved records are marked with `verificationStatus: 'worker_confirmed'`, clearly distinguishing worker-reviewed evidence from statutory or third-party verified records without making false legal authenticity claims.
+
+2. **Cryptographic SHA-256 Duplicate Prevention**:
+   - Before persisting a record, the backend queries `findByHash(workerUid, sha256Hash)`.
+   - If a file with the identical hash already exists in the worker's vault, the API returns HTTP 200 with `{ isDuplicate: true, existingEvidence: record, message: 'This document has already been confirmed and saved to your Evidence Vault.' }`.
+   - Prevents accidental double-saving of the same wage slip or WhatsApp chat screenshot.
+
+3. **Strict Ownership Validation & Bidirectional Record Linking**:
+   - Workers can link confirmed evidence to an existing employment agreement (`employmentId`), daily attendance entries (`attendanceIds`), and payment records (`paymentIds`).
+   - Every linked ID is validated against the authenticated worker's UID; any non-existent or cross-worker IDs trigger HTTP 400 rejection.
+   - Bidirectional reference linking: the confirmed `evidenceId` is automatically appended to `employment.evidenceIds`, `attendance.evidenceIds`, and `payment.evidenceIds`.
+   - On evidence deletion, references are cleanly unlinked from all associated records.
+
+4. **Zero Persistent Cloud Storage (In-Memory Processing)**:
+   - Original document binaries are processed strictly in-memory and discarded.
+   - Firestore records retain structured metadata, SHA-256 fingerprint, OCR snippets, and worker-confirmed fields.
+   - Disclosures throughout the UI remind workers to keep their physical wage slips and original digital files.
+
+5. **Authenticated Evidence CRUD APIs**:
+   - `POST /api/evidence/confirm`: Confirms worker-reviewed extraction and persists metadata (HTTP 201 created, HTTP 200 duplicate).
+   - `GET /api/evidence`: Lists evidence records with cursor pagination, document-type filtering, and text search across employer names and notes.
+   - `GET /api/evidence/:id`: Retrieves full evidence record details, linked associations, and audit fingerprint.
+   - `PUT /api/evidence/:id`: Allows workers to update notes or modify record linkages.
+   - `DELETE /api/evidence/:id`: Deletes evidence metadata and unlinks from all associated employment, attendance, and payment records.
+
+6. **Frontend Evidence Vault (`#/evidence`)**:
+   - **Tabbed Experience**: Clean toggle between "Upload & Extract" and "Evidence Vault".
+   - **Document Type Filters**: Filter by Wage Slip, Work Diary, Attendance Sheet, Payment Receipt, WhatsApp Chat, or Other.
+   - **Live Search**: Client-assisted search across employer names and worker notes.
+   - **Detail Modal**: Inspect full document metadata, SHA-256 cryptographic audit hash, worker-confirmed data, OCR snippets, and linked record badges.
+   - **Live Dashboard Metric**: 5th metric card on the dashboard showing live confirmed evidence count.
+
+---
+
 ## 📜 Development Roadmap
 
 Track live phase-by-phase implementation progress in [task.md](file:///c:/Users/DELL/Desktop/ShramShield/task.md).
@@ -495,8 +536,8 @@ Track live phase-by-phase implementation progress in [task.md](file:///c:/Users/
 - [x] **Phase 3.1**: Multilingual Voice & Text Processing
 - [x] **Phase 3.2**: Gemini Structured Employment Information Extraction
 - [x] **Phase 3.3**: Worker Confirmation, Persistent Storage & Employment Management
-- [x] **Phase 4.1**: Multimodal Evidence Upload & Gemini AI Extraction *(Completed)*
-- [ ] **Phase 4.2**: Evidence Confirmation, Subcollection Linking & Audit Trail Persistence
+- [x] **Phase 4.1**: Multimodal Evidence Upload & Gemini AI Extraction
+- [x] **Phase 4.2**: Evidence Confirmation, Persistence & Employment Linking *(Completed)*
 - [ ] **Phase 4.3**: Wage Discrepancy Detection & Statutory Wage Audit Engine
 - [ ] **Phase 4.4**: Source-Backed Labour Rights Guidance & Grievance Generator
 - [ ] **Phase 4.5**: End-to-End Evaluation, Verification & Demo Delivery

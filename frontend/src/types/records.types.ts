@@ -139,9 +139,11 @@ export interface RecordsSummaryResponse {
   totalWagesReceivedRupees: number;
   totalWagesPendingPaise: number;
   totalWagesPendingRupees: number;
+  totalEvidenceRecords?: number;
   recentAttendance: AttendanceRecord[];
   recentPayments: PaymentRecord[];
   activeEmploymentsList: EmploymentRecord[];
+  recentEvidence?: any[];
 }
 
 export interface ListResponse<T> {

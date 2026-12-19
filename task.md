@@ -1,7 +1,7 @@
 # ShramShield AI – Development Task & Phase Tracker
 > **Project:** AI-powered wage protection platform for informal and migrant workers  
 > **Event:** Google Gemini 4 Sprints  
-> **Current Status:** Phase 4.1 Completed  
+> **Current Status:** Phase 4.2 Completed  
 
 ---
 
@@ -17,7 +17,7 @@
 | **Phase 3.2** | Gemini Structured Employment Information Extraction | ✅ **COMPLETED** |
 | **Phase 3.3** | Worker Confirmation & Multi-Record Subcollection Ingestion | ✅ **COMPLETED** |
 | **Phase 4.1** | Multimodal Evidence Upload & Gemini AI Extraction | ✅ **COMPLETED** |
-| **Phase 4.2** | Evidence Confirmation, Subcollection Linking & Metadata Persistence | ⏳ Pending |
+| **Phase 4.2** | Evidence Confirmation, Persistence & Employment Linking | ✅ **COMPLETED** |
 | **Phase 4.3** | Wage Discrepancy Detection & Statutory Wage Audit Engine | ⏳ Pending |
 | **Phase 4.4** | Source-Backed Labour Rights Guidance & Grievance Generator | ⏳ Pending |
 | **Phase 4.5** | End-to-End Evaluation, Verification & Cloud Run Deployment | ⏳ Pending |
@@ -406,9 +406,80 @@
 
 ---
 
-## ⏩ Next Phase Preview: Phase 4.2 – Evidence Confirmation, Subcollection Linking & Metadata Persistence
+## 🎯 Phase 4.2 – Evidence Confirmation, Persistence & Employment Linking (Detailed)
+
+- [x] **1. Firestore Evidence Schema & Repository Extensions**
+  - [x] Updated `VerificationStatus` to include `'worker_confirmed'` in `backend/src/types/schema.types.ts`.
+  - [x] Expanded `EvidenceMetadata` with `sha256Hash`, `workerConfirmedData`, `aiExtractedData`, `hasWorkerEdits`, `workerNotes`, `retentionPolicy`, `documentLegibility`, `confidence`, `confirmedAt`, and `isEmploymentRelated`.
+  - [x] Added `evidenceIds?: string[]` to `EmploymentRecord`, `AttendanceRecord`, and `PaymentRecord`.
+  - [x] Extended `EvidenceRepository` with:
+    - `findByHash(workerUid, sha256Hash)` for duplicate detection by cryptographic file hash.
+    - `listFiltered(workerUid, options)` for type-based filtering, text search across notes and employer names, and cursor pagination.
+  - [x] Updated `firestore.indexes.json` with composite index for collection group `evidence` (`evidenceType ASC, createdAt DESC`).
+
+- [x] **2. Evidence Confirmation Service & Authorization Engine**
+  - [x] Created `backend/src/services/evidenceConfirmation.service.ts`:
+    - `confirmAndPersistEvidence`: Validates worker UID, validates SHA-256 hash, performs duplicate detection via `findByHash` (returns `isDuplicate: true`), validates ownership of linked `employmentId`, `attendanceIds`, and `paymentIds`, and sets `verificationStatus: 'worker_confirmed'`.
+    - Implemented bidirectional linking: appends `evidenceId` into `employment.evidenceIds`, `attendance.evidenceIds`, and `payment.evidenceIds`.
+    - `listEvidence`: Retrieves worker's saved evidence with optional document type filter and search query.
+    - `getEvidenceById`: Single record retrieval with worker subcollection boundary protection.
+    - `updateEvidence`: Worker notes editing and linked record association updates.
+    - `deleteEvidence`: Hard-deletes evidence record from `workers/{uid}/evidence/{id}` and automatically unlinks `evidenceId` from associated employment, attendance, and payment records.
+
+- [x] **3. Authenticated Controller & API Routing**
+  - [x] Updated `backend/src/controllers/evidence.controller.ts` with:
+    - `confirmEvidence` (`POST /api/evidence/confirm` -> HTTP 201 on new, HTTP 200 on duplicate).
+    - `listEvidence` (`GET /api/evidence`).
+    - `getEvidence` (`GET /api/evidence/:id`).
+    - `updateEvidence` (`PUT /api/evidence/:id`).
+    - `deleteEvidence` (`DELETE /api/evidence/:id`).
+  - [x] Registered routes in `backend/src/routes/evidence.routes.ts` all protected by `requireAuth`.
+  - [x] Integrated `totalEvidenceRecords` and `recentEvidence` into `GET /api/records/summary` via `recordConfirmation.service.ts`.
+
+- [x] **4. Frontend Evidence Vault & Tabbed UI**
+  - [x] Updated `frontend/src/pages/EvidenceView.tsx`:
+    - Two clean tabs: **"Upload & Extract"** and **"Evidence Vault"**.
+    - In "Upload & Extract":
+      - Dropdown selector to link evidence to existing active employment records (loaded via `recordsService.getEmployments()`).
+      - Worker notes textarea for optional context.
+      - Confirmation button that persists extracted metadata, hash, and confirmed fields.
+      - Duplicate prevention banner displaying existing evidence date and ID if file was previously confirmed.
+      - Physical document retention disclosure: *"Notice: Original document files are processed in-memory and NOT retained in cloud storage. Always retain your original physical slips or screenshot backups."*
+    - In "Evidence Vault":
+      - Document type category filter pills (All, Wage Slip, Work Diary, Attendance Sheet, Payment Receipt, WhatsApp Chat, Other).
+      - Live search bar filtering by employer name, worker notes, and document type.
+      - Modern evidence cards with document type badge, legibility tag, employer name, confirmed dates, SHA-256 fingerprint, and linked record badges.
+      - Detail modal with complete audit trail, worker-confirmed data, OCR snippet, limitations, and direct link badges.
+      - Safe delete modal with confirmation prompt and automatic reference cleanup.
+  - [x] Updated `frontend/src/pages/DashboardView.tsx`:
+    - Added 5th metric card for "Evidence Vault" displaying live confirmed evidence count.
+    - Updated statutory record card to display verified evidence count.
+    - Updated Module 2 card to "Phase 4.2 Active" with "Open Evidence Vault" action button.
+
+- [x] **5. Live Automated Verification Suite**
+  - [x] Created and executed `scratch/verify-phase4-2.js` verifying 11 live test scenarios:
+    - Test 1: Authentication enforcement (HTTP 401 on unauthenticated requests to all 5 vault endpoints).
+    - Test 2: Baseline employment agreement, attendance, and payment record creation.
+    - Test 3: Live Gemini Multimodal extraction of WhatsApp chat screenshot (`whatsapp.png`) - verified `whatsapp_chat` type, Sharma Contractor employer extraction, and SHA-256 hash match.
+    - Test 4: Evidence confirmation and bidirectional linking (`emp.evidenceIds`, `att.evidenceIds`, `pay.evidenceIds`).
+    - Test 5: Duplicate prevention check (HTTP 200 with `isDuplicate: true` when sending identical SHA-256 hash).
+    - Test 6: Ownership enforcement on linked records (HTTP 400 when attempting to link non-existent or cross-worker IDs).
+    - Test 7: Evidence Vault list, filtering by `documentType=whatsapp_chat`, and search by employer name.
+    - Test 8: Evidence detail retrieval and metadata update (`PUT /api/evidence/:id`).
+    - Test 9: Cross-worker isolation (Worker B receives HTTP 404 for Worker A's evidence IDs).
+    - Test 10: Dashboard records summary integration (`totalEvidenceRecords` and `recentEvidence`).
+    - Test 11: Evidence deletion and bidirectional unlinking from employment, attendance, and payment records.
+    - Verified 11 passed, 0 failed. Full teardown and test user cleanup.
+
+- [x] **6. Full Workspace Build Verification**
+  - [x] Backend TypeScript build (`tsc`): 0 errors.
+  - [x] Frontend Vite build (`tsc -b && vite build`): 0 errors.
+  - [x] Root workspace build (`npm run build`): 0 errors.
+
+---
+
+## ⏩ Next Phase Preview: Phase 4.3 – Wage Discrepancy Detection & Statutory Wage Audit Engine
 *(Do not begin until authorized)*
-- Worker review and confirmation of extracted evidence metadata.
-- Persistence of verified evidence records into `workers/{uid}/evidence` Firestore subcollection.
-- Linking confirmed evidence records to existing employment agreements (`employmentId`).
-- Preserving SHA-256 hashes, OCR snippets, and legibility status without persistent original file storage.
+- Automated reconciliation between recorded attendance, agreed daily/piece rates, and actual disbursements.
+- Statutory minimum wage benchmark comparison by state and occupation category.
+- Generation of itemized wage shortfall alerts and persistence in `workers/{uid}/wageDiscrepancies`.

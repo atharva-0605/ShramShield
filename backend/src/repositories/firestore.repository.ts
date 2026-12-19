@@ -267,18 +267,109 @@ export class EvidenceRepository extends BaseSubcollectionRepository<EvidenceMeta
 
   public validate(input: Partial<EvidenceMetadata>): ValidationResult {
     const errors: string[] = [];
-    const allowedTypes = ['audio_log', 'wage_slip', 'muster_roll', 'diary_page', 'chat_screenshot', 'bank_sms'];
+    const allowedTypes = [
+      'audio_log',
+      'wage_slip',
+      'muster_roll',
+      'diary_page',
+      'chat_screenshot',
+      'bank_sms',
+      'attendance_register',
+      'payment_receipt',
+      'whatsapp_chat',
+      'handwritten_diary',
+      'identity_card',
+      'other',
+      'unrelated',
+    ];
     if (!input.evidenceType || !allowedTypes.includes(input.evidenceType)) {
       errors.push(`Evidence type must be one of: ${allowedTypes.join(', ')}`);
     }
-    const allowedSources = ['voice_recording', 'camera_upload', 'sms', 'manual'];
+    const allowedSources = ['voice_recording', 'camera_upload', 'sms', 'manual', 'file_upload'];
     if (!input.source || !allowedSources.includes(input.source)) {
       errors.push(`Evidence source must be one of: ${allowedSources.join(', ')}`);
     }
     if (!input.mimeType || typeof input.mimeType !== 'string') {
       errors.push('MIME type is required (e.g. image/jpeg, audio/webm)');
     }
+    if (input.sha256Hash && (typeof input.sha256Hash !== 'string' || input.sha256Hash.length !== 64)) {
+      errors.push('SHA-256 hash must be a 64-character hexadecimal string');
+    }
     return { valid: errors.length === 0, errors };
+  }
+
+  /**
+   * Find an existing evidence record by its SHA-256 hash for a specific worker
+   */
+  public async findByHash(workerUid: string, sha256Hash: string): Promise<EvidenceMetadata | null> {
+    if (!sha256Hash || typeof sha256Hash !== 'string') return null;
+    const snapshot = await this.getSubcollectionRef(workerUid)
+      .where('sha256Hash', '==', sha256Hash.trim().toLowerCase())
+      .limit(1)
+      .get();
+    if (snapshot.empty) return null;
+    return snapshot.docs[0].data() as EvidenceMetadata;
+  }
+
+  /**
+   * List and filter evidence records with optional documentType, search, and pagination
+   */
+  public async listFiltered(
+    workerUid: string,
+    options?: {
+      documentType?: string;
+      search?: string;
+      limit?: number;
+      startAfterId?: string;
+    }
+  ): Promise<PaginatedResult<EvidenceMetadata>> {
+    const limit = Math.min(Math.max(options?.limit || 20, 1), 100);
+    let query: FirebaseFirestore.Query = this.getSubcollectionRef(workerUid).orderBy('createdAt', 'desc');
+
+    if (options?.startAfterId) {
+      const startDoc = await this.getSubcollectionRef(workerUid).doc(options.startAfterId).get();
+      if (startDoc.exists) {
+        query = query.startAfter(startDoc);
+      }
+    }
+
+    // Fetch batch (up to 100 docs to allow reliable in-memory filtering without requiring composite index deployment)
+    const fetchLimit = options?.documentType && options.documentType !== 'all' ? 100 : limit + 1;
+    const snapshot = await query.limit(fetchLimit).get();
+    let items = snapshot.docs.map((doc) => doc.data() as EvidenceMetadata);
+
+    if (options?.documentType && options.documentType !== 'all') {
+      const target = options.documentType.trim();
+      items = items.filter((item) => item.evidenceType === target);
+    }
+
+    // Apply in-memory search filter if search term provided
+    if (options?.search && options.search.trim()) {
+      const term = options.search.trim().toLowerCase();
+      items = items.filter((item) => {
+        const empName = item.workerConfirmedData?.employerName || (item.aiExtractedData as any)?.employerName || '';
+        const notes = item.workerNotes || '';
+        const fileName = item.originalFileName || '';
+        const type = item.evidenceType || '';
+        return (
+          empName.toLowerCase().includes(term) ||
+          notes.toLowerCase().includes(term) ||
+          fileName.toLowerCase().includes(term) ||
+          type.toLowerCase().includes(term)
+        );
+      });
+    }
+
+    const hasMore = items.length > limit;
+    const resultDocs = hasMore ? items.slice(0, limit) : items;
+    const lastId = resultDocs.length > 0 ? resultDocs[resultDocs.length - 1].id : undefined;
+
+    return {
+      items: resultDocs,
+      total: resultDocs.length,
+      hasMore,
+      lastId,
+    };
   }
 }
 

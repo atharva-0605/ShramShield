@@ -97,3 +97,76 @@ export interface EvidenceAnalysisResponse {
   };
   error?: string;
 }
+
+/**
+ * Worker-confirmed fields structure
+ */
+export interface WorkerConfirmedFields {
+  employerName?: string | null;
+  workerName?: string | null;
+  contractorPhone?: string | null;
+  workLocation?: string | null;
+  dates?: ExtractedDocumentDates;
+  hours?: ExtractedDocumentHours;
+  wages?: ExtractedDocumentWages;
+  payment?: ExtractedDocumentPayment;
+}
+
+/**
+ * Request body for confirming and persisting evidence
+ */
+export interface ConfirmEvidenceRequest {
+  documentType: EvidenceDocumentType;
+  source?: 'file_upload' | 'camera_upload' | 'manual';
+  mimeType: string;
+  fileName: string;
+  fileSizeBytes?: number;
+  sha256Hash: string;
+  documentLegibility?: DocumentLegibility;
+  confidence?: ConfidenceLevel;
+  isEmploymentRelated?: boolean;
+  rawOcrSnippet?: string;
+  limitations?: string[];
+  missingFields?: string[];
+  aiExtractedData?: ExtractedDocumentData;
+  workerConfirmedData: WorkerConfirmedFields;
+  hasWorkerEdits?: boolean;
+  workerNotes?: string;
+  employmentId?: string;
+  attendanceIds?: string[];
+  paymentIds?: string[];
+}
+
+/**
+ * Response after evidence confirmation
+ */
+export interface ConfirmEvidenceResponse {
+  success: boolean;
+  message: string;
+  isDuplicate?: boolean;
+  evidenceId: string;
+  confirmedAt: string;
+  evidence?: any;
+}
+
+/**
+ * Filter query parameters for Evidence Vault
+ */
+export interface EvidenceFilterQuery {
+  documentType?: string;
+  search?: string;
+  limit?: number;
+  startAfterId?: string;
+}
+
+/**
+ * Update request for an evidence record
+ */
+export interface UpdateEvidenceRequest {
+  workerNotes?: string;
+  employmentId?: string;
+  attendanceIds?: string[];
+  paymentIds?: string[];
+  workerConfirmedData?: WorkerConfirmedFields;
+}
+

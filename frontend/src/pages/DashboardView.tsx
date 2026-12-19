@@ -18,6 +18,7 @@ import {
   Calendar,
   IndianRupee,
   Layers,
+  FolderCheck,
 } from 'lucide-react';
 
 interface DashboardViewProps {
@@ -216,8 +217,14 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onNavigate }) => {
               </span>
             </div>
             <div className="flex items-center justify-between text-slate-700">
+              <span>Evidence Records</span>
+              <span className="font-semibold text-slate-900">
+                {summary ? `${summary.totalEvidenceRecords ?? 0} files confirmed` : '0 files'}
+              </span>
+            </div>
+            <div className="flex items-center justify-between text-slate-700">
               <span>Discrepancy Alerts</span>
-              <span className="font-semibold text-slate-900">0 flags (Phase 4.1)</span>
+              <span className="font-semibold text-slate-900">0 flags (Phase 5.1)</span>
             </div>
           </div>
         </div>
@@ -262,8 +269,8 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onNavigate }) => {
           </div>
         </div>
 
-        {/* 4 Summary Metric Cards */}
-        <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+        {/* 5 Summary Metric Cards */}
+        <div className="grid grid-cols-2 lg:grid-cols-5 gap-4">
           <div className="bg-slate-50/70 border border-slate-200 rounded-xl p-4">
             <div className="flex items-center gap-2 text-slate-500 text-xs font-semibold uppercase tracking-wider mb-1">
               <Briefcase className="w-3.5 h-3.5 text-amber-600" />
@@ -306,13 +313,29 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onNavigate }) => {
           <div className="bg-slate-50/70 border border-slate-200 rounded-xl p-4">
             <div className="flex items-center gap-2 text-slate-500 text-xs font-semibold uppercase tracking-wider mb-1">
               <Clock className="w-3.5 h-3.5 text-amber-600" />
-              <span>Wages Pending / Promised</span>
+              <span>Wages Pending</span>
             </div>
             <div className="text-2xl font-bold text-amber-700">
               ₹{loadingSummary ? '...' : (summary?.totalWagesPendingRupees ?? 0).toLocaleString('en-IN')}
             </div>
             <div className="text-[11px] text-slate-500 mt-0.5">
               Pending claim / promised wage
+            </div>
+          </div>
+
+          <div
+            onClick={() => onNavigate('evidence')}
+            className="bg-slate-50/70 border border-slate-200 rounded-xl p-4 hover:bg-blue-50/40 hover:border-blue-200 cursor-pointer transition-all col-span-2 lg:col-span-1"
+          >
+            <div className="flex items-center gap-2 text-slate-500 text-xs font-semibold uppercase tracking-wider mb-1">
+              <FolderCheck className="w-3.5 h-3.5 text-blue-600" />
+              <span>Evidence Vault</span>
+            </div>
+            <div className="text-2xl font-bold text-blue-900">
+              {loadingSummary ? '...' : summary?.totalEvidenceRecords ?? 0}
+            </div>
+            <div className="text-[11px] text-slate-500 mt-0.5">
+              Confirmed documents & chats
             </div>
           </div>
         </div>
@@ -401,23 +424,26 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onNavigate }) => {
           </div>
 
           {/* Module 2: Evidence Vault */}
-          <div className="bg-white border border-slate-200 rounded-2xl p-6 shadow-xs relative opacity-90 hover:opacity-100 transition-opacity">
+          <div className="bg-white border-2 border-blue-200 rounded-2xl p-6 shadow-xs relative hover:shadow-md transition-all">
             <div className="w-12 h-12 rounded-xl bg-blue-50 text-blue-700 flex items-center justify-center mb-4">
               <FileText className="w-6 h-6" />
             </div>
             <div className="flex items-center gap-2 mb-1">
               <h3 className="text-base font-bold text-slate-900">Multimodal Evidence Vault</h3>
-              <span className="px-2 py-0.5 bg-slate-100 text-slate-600 text-[11px] font-semibold rounded-full border border-slate-200">
-                Phase 2.3
+              <span className="px-2 py-0.5 bg-blue-100 text-blue-800 text-[11px] font-semibold rounded-full border border-blue-200">
+                Phase 4.2 Active
               </span>
             </div>
             <p className="text-xs text-slate-500 leading-relaxed mb-4">
-              Extract dates, muster roll counts, and contractor signatures from photos of wage slips and diary entries with Gemini Vision.
+              Upload photos of wage slips, attendance muster rolls, or WhatsApp chat screenshots. Gemini AI extracts values and securely links them to your contracts.
             </p>
-            <div className="flex items-center gap-1.5 text-xs text-blue-700 font-medium">
-              <Clock className="w-3.5 h-3.5" />
-              <span>Next sprint delivery</span>
-            </div>
+            <button
+              onClick={() => onNavigate('evidence')}
+              className="w-full py-2 px-3 bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors shadow-xs"
+            >
+              <FolderCheck className="w-3.5 h-3.5" />
+              <span>Open Evidence Vault</span>
+            </button>
           </div>
 
           {/* Module 3: Grievance Generator */}

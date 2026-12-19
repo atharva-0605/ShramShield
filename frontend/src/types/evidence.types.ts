@@ -99,3 +99,111 @@ export interface EvidenceAnalysisResponse {
   data: EvidenceAnalysisData;
   error?: string;
 }
+
+/**
+ * Worker confirmed field edits
+ */
+export interface WorkerConfirmedFields {
+  employerName?: string | null;
+  workerName?: string | null;
+  contractorPhone?: string | null;
+  workLocation?: string | null;
+  dates?: ExtractedDocumentDates;
+  hours?: ExtractedDocumentHours;
+  wages?: ExtractedDocumentWages;
+  payment?: ExtractedDocumentPayment;
+}
+
+/**
+ * Request payload to confirm and persist evidence in Firestore
+ */
+export interface ConfirmEvidenceRequest {
+  documentType: EvidenceDocumentType;
+  source?: 'file_upload' | 'camera_upload' | 'manual';
+  mimeType: string;
+  fileName: string;
+  fileSizeBytes?: number;
+  sha256Hash: string;
+  documentLegibility?: DocumentLegibility;
+  confidence?: ConfidenceLevel;
+  isEmploymentRelated?: boolean;
+  rawOcrSnippet?: string;
+  limitations?: string[];
+  missingFields?: string[];
+  aiExtractedData?: ExtractedDocumentData;
+  workerConfirmedData: WorkerConfirmedFields;
+  hasWorkerEdits?: boolean;
+  workerNotes?: string;
+  employmentId?: string;
+  attendanceIds?: string[];
+  paymentIds?: string[];
+}
+
+/**
+ * Saved evidence record in Evidence Vault
+ */
+export interface SavedEvidenceItem {
+  id: string;
+  workerUid: string;
+  evidenceType: EvidenceDocumentType;
+  source: string;
+  mimeType: string;
+  fileSizeBytes?: number;
+  originalFileName: string;
+  sha256Hash: string;
+  retentionPolicy?: string;
+  documentLegibility: DocumentLegibility;
+  confidence: ConfidenceLevel;
+  isEmploymentRelated: boolean;
+  employmentId?: string;
+  attendanceIds?: string[];
+  paymentIds?: string[];
+  aiExtractedData?: ExtractedDocumentData;
+  workerConfirmedData?: WorkerConfirmedFields;
+  hasWorkerEdits?: boolean;
+  workerNotes?: string;
+  rawOcrSnippet?: string;
+  extractionLimitations?: string[];
+  missingFields?: string[];
+  verificationStatus: string;
+  confirmedAt?: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface ConfirmEvidenceResponse {
+  success: boolean;
+  message: string;
+  isDuplicate?: boolean;
+  evidenceId: string;
+  confirmedAt: string;
+  evidence?: SavedEvidenceItem;
+  error?: string;
+}
+
+export interface EvidenceFilterQuery {
+  documentType?: string;
+  search?: string;
+  limit?: number;
+  startAfterId?: string;
+}
+
+export interface EvidenceListResponse {
+  success: boolean;
+  data: {
+    items: SavedEvidenceItem[];
+    total: number;
+    hasMore: boolean;
+    lastId?: string;
+  };
+  error?: string;
+}
+
+export interface UpdateEvidenceRequest {
+  workerNotes?: string;
+  employmentId?: string;
+  attendanceIds?: string[];
+  paymentIds?: string[];
+  workerConfirmedData?: WorkerConfirmedFields;
+}
+

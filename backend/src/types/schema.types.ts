@@ -9,7 +9,8 @@ export type VerificationStatus =
   | 'ocr_extracted'
   | 'contractor_acknowledged'
   | 'disputed'
-  | 'verified';
+  | 'verified'
+  | 'worker_confirmed';
 
 export type EmploymentStatus = 'active' | 'completed' | 'terminated' | 'disputed';
 export type WageType = 'daily' | 'piece_rate' | 'monthly' | 'hourly';
@@ -23,9 +24,16 @@ export type EvidenceType =
   | 'muster_roll'
   | 'diary_page'
   | 'chat_screenshot'
-  | 'bank_sms';
+  | 'bank_sms'
+  | 'attendance_register'
+  | 'payment_receipt'
+  | 'whatsapp_chat'
+  | 'handwritten_diary'
+  | 'identity_card'
+  | 'other'
+  | 'unrelated';
 
-export type EvidenceSource = 'voice_recording' | 'camera_upload' | 'sms' | 'manual';
+export type EvidenceSource = 'voice_recording' | 'camera_upload' | 'sms' | 'manual' | 'file_upload';
 
 export type DiscrepancyType =
   | 'below_statutory_minimum'
@@ -101,6 +109,7 @@ export interface EmploymentRecord {
   agreedRatePaise: number; // integer paise
   startDate: string; // YYYY-MM-DD
   endDate?: string; // YYYY-MM-DD
+  evidenceIds?: string[];
   status: EmploymentStatus;
   verificationStatus: VerificationStatus;
   createdAt: string; // ISO
@@ -175,8 +184,23 @@ export interface EvidenceMetadata {
   mimeType: string;
   fileSizeBytes?: number;
   originalFileName?: string;
-  extractedData?: ExtractedEvidenceData;
+  sha256Hash: string;
+  retentionPolicy?: string;
+  documentLegibility?: 'legible' | 'partially_legible' | 'illegible';
+  confidence?: 'high' | 'medium' | 'low';
+  isEmploymentRelated?: boolean;
+  employmentId?: string;
+  attendanceIds?: string[];
+  paymentIds?: string[];
+  aiExtractedData?: ExtractedEvidenceData | Record<string, any>;
+  workerConfirmedData?: Record<string, any>;
+  hasWorkerEdits?: boolean;
+  workerNotes?: string;
+  rawOcrSnippet?: string;
+  extractionLimitations?: string[];
+  missingFields?: string[];
   verificationStatus: VerificationStatus;
+  confirmedAt?: string;
   createdAt: string;
   updatedAt: string;
 }

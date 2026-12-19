@@ -8,6 +8,7 @@ import {
   employmentRepository,
   attendanceRepository,
   paymentRepository,
+  evidenceRepository,
 } from '../repositories/firestore.repository';
 import {
   EmploymentRecord,
@@ -251,15 +252,17 @@ export class RecordConfirmationService {
   public async getRecordsSummary(workerUid: string): Promise<RecordsSummaryResponse> {
     const cleanUid = workerUid.trim();
 
-    const [employmentsResult, attendanceResult, paymentsResult] = await Promise.all([
+    const [employmentsResult, attendanceResult, paymentsResult, evidenceResult] = await Promise.all([
       employmentRepository.list(cleanUid, { limit: 100 }),
       attendanceRepository.list(cleanUid, { limit: 100 }),
       paymentRepository.list(cleanUid, { limit: 100 }),
+      evidenceRepository.list(cleanUid, { limit: 100 }),
     ]);
 
     const employments = employmentsResult.items;
     const attendance = attendanceResult.items;
     const payments = paymentsResult.items;
+    const evidence = evidenceResult.items;
 
     const activeEmployments = employments.filter((e) => e.status === 'active');
 
@@ -293,9 +296,11 @@ export class RecordConfirmationService {
       totalWagesReceivedRupees: totalWagesReceivedPaise / 100,
       totalWagesPendingPaise,
       totalWagesPendingRupees: totalWagesPendingPaise / 100,
+      totalEvidenceRecords: evidence.length,
       recentAttendance: attendance.slice(0, 5),
       recentPayments: payments.slice(0, 5),
       activeEmploymentsList: activeEmployments,
+      recentEvidence: evidence.slice(0, 5),
     };
   }
 }

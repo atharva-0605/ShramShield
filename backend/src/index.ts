@@ -8,6 +8,7 @@ import speechRoutes from './routes/speech.routes';
 import recordsRoutes from './routes/records.routes';
 import evidenceRoutes from './routes/evidence.routes';
 import wageRoutes from './routes/wage.routes';
+import assistantRoutes from './routes/assistant.routes';
 import { errorHandler } from './middlewares/errorHandler';
 
 const app: Application = express();
@@ -30,6 +31,7 @@ app.use('/api/speech', speechRoutes);
 app.use('/api/records', recordsRoutes);
 app.use('/api/evidence', evidenceRoutes);
 app.use('/api/wages', wageRoutes);
+app.use('/api/assistant', assistantRoutes);
 
 // Root route
 app.get('/', (_req: Request, res: Response) => {
@@ -46,6 +48,7 @@ app.get('/', (_req: Request, res: Response) => {
       recordsSummary: '/api/records/summary',
       evidenceExtract: '/api/evidence/extract',
       wageCalculate: '/api/wages/calculate',
+      assistantChat: '/api/assistant/chat',
     },
   });
 });

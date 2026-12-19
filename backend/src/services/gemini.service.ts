@@ -92,6 +92,18 @@ class GeminiService {
   }
 
   /**
+   * Generate text embedding using Gemini embedding model.
+   */
+  public async embedText(text: string): Promise<number[]> {
+    const ai = this.getClient();
+    const response = await ai.models.embedContent({
+      model: 'text-embedding-004',
+      contents: text,
+    });
+    return response.embeddings?.[0]?.values || [];
+  }
+
+  /**
    * Minimal connectivity test verifying real API response without exposing secrets.
    */
   public async testConnectivity(): Promise<GeminiTestResult> {

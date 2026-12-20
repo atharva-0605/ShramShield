@@ -4,6 +4,7 @@
  */
 
 import { Response } from 'express';
+import type { QueryDocumentSnapshot } from 'firebase-admin/firestore';
 import { AuthenticatedRequest } from '../types/auth.types';
 import { ragService, WorkerEmploymentContext, ChatMessage } from '../services/rag.service';
 import { employmentRepository } from '../repositories/firestore.repository';
@@ -59,7 +60,7 @@ export class AssistantController {
           .limit(6)
           .get();
 
-        history = messagesSnap.docs.map((d) => ({
+        history = messagesSnap.docs.map((d: QueryDocumentSnapshot) => ({
           role: d.data().role,
           content: d.data().content,
           timestamp: d.data().timestamp,
@@ -171,7 +172,7 @@ export class AssistantController {
         .limit(20)
         .get();
 
-      const conversations = snap.docs.map((doc) => ({
+      const conversations = snap.docs.map((doc: QueryDocumentSnapshot) => ({
         id: doc.id,
         ...doc.data(),
       }));
@@ -216,7 +217,7 @@ export class AssistantController {
         .limit(50)
         .get();
 
-      const messages = snap.docs.map((doc) => ({
+      const messages = snap.docs.map((doc: QueryDocumentSnapshot) => ({
         id: doc.id,
         ...doc.data(),
       }));

@@ -6,7 +6,7 @@
 # ------------------------------------------------------------------------------
 # Stage 1: Build React Frontend
 # ------------------------------------------------------------------------------
-FROM node:20-alpine AS frontend-builder
+FROM node:24-alpine AS frontend-builder
 WORKDIR /app/frontend
 
 # Install dependencies with lockfile reproducibility
@@ -41,7 +41,7 @@ RUN npm run build
 # ------------------------------------------------------------------------------
 # Stage 2: Compile Express Backend
 # ------------------------------------------------------------------------------
-FROM node:20-alpine AS backend-builder
+FROM node:24-alpine AS backend-builder
 WORKDIR /app/backend
 
 # Install backend dependencies with lockfile reproducibility
@@ -58,7 +58,7 @@ RUN npm run build
 # ------------------------------------------------------------------------------
 # Stage 3: Production Runtime
 # ------------------------------------------------------------------------------
-FROM node:20-alpine AS runner
+FROM node:24-alpine AS runner
 WORKDIR /app
 
 # Production environment settings (Cloud Run defaults to PORT 8080, listening on 0.0.0.0)

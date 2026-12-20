@@ -4,6 +4,7 @@
  */
 
 import { firebaseAdminService } from './firebaseAdmin.service';
+import type { Transaction } from 'firebase-admin/firestore';
 import {
   employmentRepository,
   attendanceRepository,
@@ -45,18 +46,18 @@ export class RecordConfirmationService {
       : null;
 
     if (idempRef) {
-      const lockOutcome = await firestore.runTransaction(async (tx) => {
+      const lockOutcome = await firestore.runTransaction(async (tx: Transaction) => {
         const snap = await tx.get(idempRef);
         if (snap.exists) {
-          const data = snap.data() as any;
+          const data = snap.data() as Record<string, unknown> | undefined;
           if (data?.status === 'completed' && data?.response) {
             return { state: 'completed' as const, response: data.response as BatchConfirmationResponse };
           }
           if (data?.savedRecords) {
-            return { state: 'completed' as const, response: data as BatchConfirmationResponse };
+            return { state: 'completed' as const, response: data as unknown as BatchConfirmationResponse };
           }
           if (data?.status === 'in_progress') {
-            const startedAt = Date.parse(data.startedAt || '');
+            const startedAt = Date.parse(typeof data.startedAt === 'string' ? data.startedAt : '');
             if (!Number.isNaN(startedAt) && Date.now() - startedAt < 30_000) {
               return { state: 'in_progress' as const };
             }
@@ -151,7 +152,7 @@ export class RecordConfirmationService {
     if (request.attendance) {
       const existingAtt = await attendanceRepository.list(cleanUid, { limit: 50 });
       const duplicate = existingAtt.items.find(
-        (att) =>
+        (att: AttendanceRecord) =>
           att.workDate === request.attendance!.workDate &&
           (att.contractorName?.trim().toLowerCase() === request.attendance!.contractorName?.trim().toLowerCase() ||
             (request.selectedEmploymentId && att.employmentId === request.selectedEmploymentId))
@@ -324,7 +325,7 @@ export class RecordConfirmationService {
     const payments = paymentsResult.items;
     const evidence = evidenceResult.items;
 
-    const activeEmployments = employments.filter((e) => e.status === 'active');
+    const activeEmployments = employments.filter((e: EmploymentRecord) => e.status === 'active');
 
     let totalRegularHours = 0;
     let totalOvertimeHours = 0;

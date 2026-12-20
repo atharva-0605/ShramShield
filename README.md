@@ -91,7 +91,7 @@ ShramShield/
 ## Local Installation & Execution
 
 ### Prerequisites
-- **Node.js** v20+ (verified on v24.13.0) and **npm** v10+
+- **Node.js** v24.12.0+ (verified on v24.13.0) and **npm** v10+
 - A **Google Gemini API key**
 - A **Firebase project** with Authentication (Email/Password) and Cloud Firestore enabled
 

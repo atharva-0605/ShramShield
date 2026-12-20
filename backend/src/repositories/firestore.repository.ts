@@ -1,4 +1,5 @@
 import { firebaseAdminService } from '../services/firebaseAdmin.service';
+import type { Query, QueryDocumentSnapshot } from 'firebase-admin/firestore';
 import {
   SubcollectionName,
   SUBCOLLECTIONS,
@@ -67,7 +68,7 @@ export class BaseSubcollectionRepository<T extends { id: string; workerUid: stri
 
     // Filter out undefined keys for Firestore compatibility
     const sanitized = Object.fromEntries(
-      Object.entries(record).filter(([_, v]) => v !== undefined)
+      Object.entries(record).filter(([_, v]: [string, unknown]) => v !== undefined)
     );
 
     await docRef.set(sanitized);
@@ -109,7 +110,7 @@ export class BaseSubcollectionRepository<T extends { id: string; workerUid: stri
     };
 
     const sanitized = Object.fromEntries(
-      Object.entries(updatePayload).filter(([_, v]) => v !== undefined)
+      Object.entries(updatePayload).filter(([_, v]: [string, unknown]) => v !== undefined)
     );
 
     await docRef.set(sanitized, { merge: true });
@@ -137,7 +138,7 @@ export class BaseSubcollectionRepository<T extends { id: string; workerUid: stri
     const orderField = options?.orderByField || 'createdAt';
     const orderDir = options?.orderDirection || 'desc';
 
-    let query: FirebaseFirestore.Query = this.getSubcollectionRef(workerUid).orderBy(orderField, orderDir);
+    let query: Query = this.getSubcollectionRef(workerUid).orderBy(orderField, orderDir);
 
     if (options?.startAfterId) {
       const startDoc = await this.getSubcollectionRef(workerUid).doc(options.startAfterId).get();
@@ -151,7 +152,7 @@ export class BaseSubcollectionRepository<T extends { id: string; workerUid: stri
     const hasMore = docs.length > limit;
     const resultDocs = hasMore ? docs.slice(0, limit) : docs;
 
-    const items = resultDocs.map((doc) => doc.data() as T);
+    const items = resultDocs.map((doc: QueryDocumentSnapshot) => doc.data() as T);
     const lastId = items.length > 0 ? items[items.length - 1].id : undefined;
 
     return {
@@ -324,7 +325,7 @@ export class EvidenceRepository extends BaseSubcollectionRepository<EvidenceMeta
     }
   ): Promise<PaginatedResult<EvidenceMetadata>> {
     const limit = Math.min(Math.max(options?.limit || 20, 1), 100);
-    let query: FirebaseFirestore.Query = this.getSubcollectionRef(workerUid).orderBy('createdAt', 'desc');
+    let query: Query = this.getSubcollectionRef(workerUid).orderBy('createdAt', 'desc');
 
     if (options?.startAfterId) {
       const startDoc = await this.getSubcollectionRef(workerUid).doc(options.startAfterId).get();
@@ -336,18 +337,29 @@ export class EvidenceRepository extends BaseSubcollectionRepository<EvidenceMeta
     // Fetch batch (up to 100 docs to allow reliable in-memory filtering without requiring composite index deployment)
     const fetchLimit = options?.documentType && options.documentType !== 'all' ? 100 : limit + 1;
     const snapshot = await query.limit(fetchLimit).get();
-    let items = snapshot.docs.map((doc) => doc.data() as EvidenceMetadata);
+    let items = snapshot.docs.map((doc: QueryDocumentSnapshot) => doc.data() as EvidenceMetadata);
 
     if (options?.documentType && options.documentType !== 'all') {
       const target = options.documentType.trim();
-      items = items.filter((item) => item.evidenceType === target);
+      items = items.filter((item: EvidenceMetadata) => item.evidenceType === target);
     }
 
     // Apply in-memory search filter if search term provided
     if (options?.search && options.search.trim()) {
       const term = options.search.trim().toLowerCase();
-      items = items.filter((item) => {
-        const empName = item.workerConfirmedData?.employerName || (item.aiExtractedData as any)?.employerName || '';
+      items = items.filter((item: EvidenceMetadata) => {
+        const confirmedEmployer =
+          item.workerConfirmedData && typeof item.workerConfirmedData['employerName'] === 'string'
+            ? item.workerConfirmedData['employerName']
+            : '';
+        const aiEmployer =
+          item.aiExtractedData &&
+          typeof item.aiExtractedData === 'object' &&
+          'employerName' in item.aiExtractedData &&
+          typeof (item.aiExtractedData as Record<string, unknown>)['employerName'] === 'string'
+            ? String((item.aiExtractedData as Record<string, unknown>)['employerName'])
+            : '';
+        const empName = confirmedEmployer || aiEmployer || '';
         const notes = item.workerNotes || '';
         const fileName = item.originalFileName || '';
         const type = item.evidenceType || '';

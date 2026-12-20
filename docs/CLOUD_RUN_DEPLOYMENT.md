@@ -33,7 +33,7 @@ The production [`Dockerfile`](../Dockerfile) uses a three-stage build:
    - Compiles the Express + TypeScript backend (`npm run build`).
    - Outputs compiled JavaScript into `/app/backend/dist`.
 3. **Stage 3 (`runner`)**:
-   - Minimal `node:20-alpine` production runtime.
+   - Minimal `node:24-alpine` production runtime (ensuring Node.js >=24.12.0 for modern Firebase and GenAI SDK compatibility).
    - Installs production-only dependencies (`npm ci --omit=dev`).
    - Copies `/app/frontend/dist` to `/app/public` (served by Express static middleware).
    - Copies `/app/backend/dist` to `/app/dist`.

@@ -5,6 +5,7 @@
 
 import { geminiService } from './gemini.service';
 import { firebaseAdminService } from './firebaseAdmin.service';
+import type { QueryDocumentSnapshot } from 'firebase-admin/firestore';
 import { workerProfileService } from './workerProfile.service';
 import {
   employmentRepository,
@@ -406,7 +407,7 @@ Return ONLY the raw JSON object.`;
       .limit(50)
       .get();
 
-    return snap.docs.map((doc) => {
+    return snap.docs.map((doc: QueryDocumentSnapshot) => {
       const d = doc.data();
       return {
         id: doc.id,

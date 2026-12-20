@@ -1,548 +1,212 @@
-# ShramShield AI 🛡️
-### AI-Powered Wage Protection Platform for Informal and Migrant Workers
-> **Built for Google Gemini 4 Sprints**
+# ShramShield AI
 
-ShramShield AI is an intelligent, voice-first wage assurance and legal empowerment platform engineered for informal, daily-wage, and migrant workers. It tackles wage theft, unlawful wage deductions, delayed payments, and lack of verifiable employment documentation through state-of-the-art multimodal AI.
+**AI-Powered Wage Protection & Legal Awareness Platform for Informal and Migrant Workers**
 
----
+![React 19](https://img.shields.io/badge/React-19-2563eb?logo=react&logoColor=white)
+![TypeScript](https://img.shields.io/badge/TypeScript-5.7%20%2F%207.0-3178c6?logo=typescript&logoColor=white)
+![Node.js & Express](https://img.shields.io/badge/Express-4.21-0f172a?logo=express&logoColor=white)
+![Google Gemini](https://img.shields.io/badge/Google%20Gemini-3.5%20Flash%20Lite-4f46e5?logo=google&logoColor=white)
+![Firebase](https://img.shields.io/badge/Firebase-Auth%20%26%20Firestore-d97706?logo=firebase&logoColor=white)
+![License: MIT](https://img.shields.io/badge/License-MIT-059669)
 
-## 🌟 Core Capabilities
-
-1. **Multilingual Voice-First Employment Recording**
-   - Natural speech interaction in regional languages and colloquial dialects.
-   - Low-friction logging of daily work hours, agreed rates, contractor details, and site locations.
-
-2. **Multimodal Evidence Extraction**
-   - Ingestion and digitization of unstructured evidence (wage slips, handwritten muster rolls, diary notes, chat screenshots, and voice memos) powered by Gemini Vision & Multimodal Understanding.
-
-3. **Wage Discrepancy Detection**
-   - Automated reconciliation between recorded work hours, agreed daily/piece rates, statutory minimum wage benchmarks, and actual received disbursements.
-
-4. **Source-Backed Labour Rights Guidance**
-   - Grounded legal and regulatory guidance powered by Gemini File Search over statutory labor codes, state-notified minimum wages, and worker welfare acts.
-
-5. **Formal Grievance Report Generation**
-   - Structured, evidence-backed complaint drafting formatted for submission to Labour Commissioners, Legal Aid Authorities (NALSA/DLSA), and trade union representatives.
+> Built for **Google Gemini 4 Sprints** by the **ShramShield AI Team**
 
 ---
 
-## 🛠️ Technology Stack
+## Problem Statement
 
-| Tier | Technology | Purpose |
+Informal, daily-wage, and migrant workers across India frequently work without written contracts, formal attendance registers, or itemized payslips. When employers or contractors underpay, withhold overtime, make arbitrary deductions, or defer wages through repeated verbal promises, workers rarely have structured records or accessible legal awareness to reconcile what they earned and prepare a clear claim.
+
+## Solution & Target Users
+
+**ShramShield AI** is a multilingual (English, **हिंदी**, **मराठी**) web application designed for informal workers, construction and factory labourers, domestic workers, piece-rate workers, and migrant workers—as well as evaluators, NGOs, and legal-aid volunteers assisting them.
+
+Workers can speak or type daily work details, extract information from wage slips or chat screenshots without ShramShield permanently storing original files, reconcile contractual earnings using exact deterministic arithmetic, ask source-backed labour-rights questions, and generate worker-reviewed grievance draft PDFs.
+
+---
+
+## Key Features & Social Impact
+
+- **Multilingual Voice, Audio & Text Logging**: Supports microphone recording, audio upload (`.wav`, `.mp3`, `.webm`, `.ogg`, `.m4a`), and manual text entry in English, Hindi, Marathi, and mixed everyday speech. Extracts agreements, attendance (including overtime-only shifts), and received vs. promised payments for explicit worker confirmation before saving.
+- **Employment & Payment Management**: Full CRUD management for employment agreements, daily attendance logs, and wage payments with employer linking, Devanagari-to-Latin fuzzy employer suggestions, atomic duplicate prevention, and clear separation between received money and unpaid promises.
+- **Privacy-First Evidence Vault**: Extracts employer names, dates, hours, rates, payments, and transaction references from JPEG, PNG, WebP, and PDF documents using Google Gemini multimodal understanding. Computes a **SHA-256 file integrity hash** and stores only worker-confirmed metadata—never permanently storing original uploaded files.
+- **Deterministic Wage Protection**: Computes base pay, overtime, recorded deductions, expected net wages, confirmed received wages, pending promises, and potential shortfalls using **integer paise arithmetic** (zero LLM financial math) across daily, hourly, monthly, and piece-rate terms, paired with multilingual Gemini explanations.
+- **Source-Backed Labour Rights Assistant**: Semantic Retrieval-Augmented Generation (`gemini-embedding-001` + curated Indian government legal sources) delivering general legal awareness in English, Hindi, and Marathi with clickable official citations and explicit semantic vs. keyword-fallback disclosure.
+- **Worker-Reviewed Grievance Drafts & Unicode PDFs**: Generates editable representation drafts grounded in confirmed records and deterministic shortfalls, and exports cleanly formatted PDFs with bundled SIL OFL **Noto Sans Devanagari** fonts for Hindi and Marathi. Never submits complaints automatically.
+- **First-Time Onboarding & Isolated 7-Step Interactive Demo**: Includes a replayable 7-step multilingual Help guide and a one-click **Try Interactive Demo** sandbox requiring no registration.
+
+---
+
+## Technology Stack & Google Gemini Integration
+
+| Layer | Technologies | Role |
 | :--- | :--- | :--- |
-| **Frontend** | React 19, TypeScript, Vite 8, Tailwind CSS v4 | Responsive, accessible, multilingual mobile-first UI |
-| **Backend** | Node.js, Express, TypeScript, `tsx` | Modular REST API and orchestration layer |
-| **AI / GenAI** | Google Gemini API, Gemini File Search, Function Calling | Multimodal extraction, voice parsing, legal grounding |
-| **Database** | Firebase Firestore | Secure NoSQL persistence for worker logs & audit trails |
-| **Authentication** | Firebase Authentication | Worker phone/OTP & role-based authentication |
-| **Storage** | Firebase Cloud Storage | Secure, encrypted cloud evidence storage |
-| **Deployment** | Google Cloud Run | Scalable, containerized serverless hosting |
+| **Frontend** | React 19, TypeScript, Vite 8, Tailwind CSS v4, Lucide React | Responsive light-theme SaaS UI, audio capture, multilingual workflows |
+| **Backend** | Node.js, Express 4, TypeScript, `tsx`, PDFKit | Authenticated REST API, validation, deterministic wage engine, PDF export |
+| **Google Gemini (`@google/genai`)** | `gemini-3.5-flash-lite` (primary), `gemini-3.5-flash` (fallback), `gemini-embedding-001` (embeddings) | Audio transcription, structured JSON extraction, multimodal document OCR, discrepancy advisories, semantic RAG, grievance drafting |
+| **Database & Auth** | Firebase Authentication, Cloud Firestore (`firebase-admin` / `firebase`) | Email/password & custom-token demo auth, per-worker isolated subcollections |
+| **Unicode Fonts** | Bundled Noto Sans Devanagari (SIL OFL) | Cross-platform Hindi, Marathi, and `₹` rendering in generated PDFs |
 
 ---
 
-## 📁 Repository Structure
+## Project Directory Structure
 
 ```text
 ShramShield/
-├── backend/                  # Node.js + Express + TypeScript API
+├── backend/                     # Express + TypeScript API server
+│   ├── assets/fonts/            # Bundled Noto Sans Devanagari fonts & OFL license
 │   ├── src/
-│   │   ├── config/           # Environment & server configurations
-│   │   ├── controllers/      # Health, readiness, worker profile & speech controllers
-│   │   ├── middlewares/      # Error handling, CORS & Firebase auth middleware
-│   │   ├── repositories/     # Strongly-typed Firestore subcollection repositories
-│   │   ├── routes/           # Express API route declarations
-│   │   ├── services/         # Gemini AI, Firebase Admin, worker profile & speech services
-│   │   ├── types/            # Shared backend TypeScript types (auth, schema, speech)
-│   │   ├── utils/            # Currency formatting & date validation helpers
-│   │   └── index.ts          # Server entry point
-│   ├── .env.example          # Backend environment variables template
-│   ├── package.json          # Backend dependencies & scripts
-│   ├── tsconfig.json         # TypeScript compiler configuration
-│   └── README.md             # Backend setup guide
-├── frontend/                 # React 19 + TypeScript + Vite + Tailwind CSS
-│   ├── public/               # Public assets
+│   │   ├── config/              # Environment loader & PEM private-key normalization
+│   │   ├── controllers/         # REST route handlers (records, evidence, wages, RAG, grievance, demo)
+│   │   ├── data/                # Curated Indian labour law knowledge base
+│   │   ├── middlewares/         # Firebase Auth verification, rate limiting, error handling
+│   │   ├── repositories/        # Worker-scoped Firestore repositories
+│   │   ├── routes/              # Express router definitions
+│   │   ├── services/            # Gemini wrapper, extraction, deterministic wage engine, RAG, PDF, demo
+│   │   ├── types/               # Backend TypeScript interfaces
+│   │   └── index.ts             # Express server entry point
+│   ├── .env.example             # Safe backend environment template
+│   └── package.json
+├── frontend/                    # React 19 + Vite 8 + Tailwind CSS v4 client
 │   ├── src/
-│   │   ├── assets/           # UI media & static files
-│   │   ├── components/       # Reusable components
-│   │   │   ├── common/       # Buttons, cards, modals, alerts
-│   │   │   └── layout/       # Navbar, footer, layout wrappers
-│   │   ├── context/          # React AuthContext provider
-│   │   ├── hooks/            # Custom hooks (useAudioRecorder)
-│   │   ├── pages/            # Views (Dashboard, VoiceLog, Profile, Auth, Diagnostics)
-│   │   ├── services/         # Client services (auth, profile, speech, firebase)
-│   │   ├── types/            # Frontend TypeScript types
-│   │   ├── utils/            # Client utility functions
-│   │   ├── App.tsx           # Root router & application layout
-│   │   ├── main.tsx          # React DOM mounting entry
-│   │   └── index.css         # Tailwind CSS styling entry
-│   ├── .env.example          # Frontend environment variables template
-│   ├── index.html            # HTML document template
-│   ├── package.json          # Frontend dependencies & scripts
-│   ├── tsconfig.json         # TypeScript configuration
-│   ├── vite.config.ts        # Vite configuration with Tailwind & proxy
-│   └── README.md             # Frontend setup guide
-├── firestore.rules           # Restrictive Firestore security rules
-├── firestore.indexes.json    # Composite query indexes for subcollections
-├── .gitignore                # Global git ignore rules
-├── package.json              # Workspace-level orchestration scripts
-├── task.md                   # Phase-wise roadmap and task tracker
-└── README.md                 # Project documentation (this file)
+│   │   ├── components/          # AppShell, Navbar, OnboardingGuideModal, DemoWalkthrough
+│   │   ├── context/             # AuthContext (standard auth & isolated demo state)
+│   │   ├── hooks/               # useAudioRecorder (HTML5 MediaRecorder)
+│   │   ├── pages/               # Landing, Auth, Dashboard, VoiceLog, Records, Evidence, Wages, Assistant, Grievance, Profile, Diagnostics
+│   │   ├── services/            # Typed API & Firebase client wrappers
+│   │   ├── types/               # Frontend TypeScript interfaces
+│   │   └── utils/               # Human-readable formatters & EN/HI/MR employer matcher
+│   ├── .env.example             # Safe frontend environment template
+│   └── package.json
+├── docs/                        # Detailed project documentation
+├── firestore.rules              # Worker-isolated Firestore rules (client writes denied)
+├── firestore.indexes.json       # Firestore composite indexes
+├── package.json                 # Workspace convenience scripts
+├── task.md                      # Phase-wise progress tracker
+└── README.md                    # Project overview (this file)
 ```
 
 ---
 
-## 🚀 Quickstart & Local Setup
+## Local Installation & Execution
 
 ### Prerequisites
-- **Node.js**: v20+ (Tested on v24.13.0)
-- **npm**: v10+ (Tested on v11.6.2)
-- **Git**: v2.40+
+- **Node.js** v20+ (verified on v24.13.0) and **npm** v10+
+- A **Google Gemini API key**
+- A **Firebase project** with Authentication (Email/Password) and Cloud Firestore enabled
 
-### 1. Clone the Repository
+### 1. Install Dependencies
 ```bash
-git clone <repository-url>
-cd ShramShield
+npm --prefix backend install
+npm --prefix frontend install
 ```
 
 ### 2. Configure Environment Variables
-
-Copy the template environment files in both `backend` and `frontend`:
+Copy the safe templates and populate your own credentials (never commit `.env` files):
 
 ```bash
-# Backend environment setup
 cp backend/.env.example backend/.env
-
-# Frontend environment setup
 cp frontend/.env.example frontend/.env
 ```
 
-> **Security Note:** Never commit `.env` files containing real API keys or service account credentials. Both directories are pre-configured with `.gitignore`.
+**`backend/.env` placeholders:**
+```env
+PORT=5000
+NODE_ENV=development
+CORS_ORIGIN=http://localhost:5173
 
-### 3. Install Dependencies
+GEMINI_API_KEY=your_google_gemini_api_key_here
+GEMINI_MODEL=gemini-3.5-flash-lite
+GEMINI_FALLBACK_MODEL=gemini-3.5-flash
+GEMINI_EMBEDDING_MODEL=gemini-embedding-001
 
-You can install dependencies inside each respective directory:
-
-```bash
-# Install backend dependencies
-cd backend
-npm install
-
-# Install frontend dependencies
-cd ../frontend
-npm install
-cd ..
+FIREBASE_PROJECT_ID=your_firebase_project_id
+FIREBASE_CLIENT_EMAIL=your_service_account_email@your_project_id.iam.gserviceaccount.com
+FIREBASE_PRIVATE_KEY="-----BEGIN PRIVATE KEY-----\nyour_private_key_here\n-----END PRIVATE KEY-----\n"
 ```
 
-### 4. Running the Development Servers
+**`frontend/.env` placeholders:**
+```env
+VITE_API_BASE_URL=http://localhost:5000
+VITE_FIREBASE_API_KEY=your_firebase_web_api_key
+VITE_FIREBASE_AUTH_DOMAIN=your_project_id.firebaseapp.com
+VITE_FIREBASE_PROJECT_ID=your_project_id
+VITE_FIREBASE_STORAGE_BUCKET=your_project_id.appspot.com
+VITE_FIREBASE_MESSAGING_SENDER_ID=your_messaging_sender_id
+VITE_FIREBASE_APP_ID=your_firebase_app_id
+```
 
-#### Option A: Running with Root Convenience Scripts
+### 3. Run Locally
 ```bash
-# Start backend in terminal 1 (runs on http://localhost:5000)
+# Terminal 1 — Backend API (http://localhost:5000)
 npm run dev:backend
 
-# Start frontend in terminal 2 (runs on http://localhost:5173)
+# Terminal 2 — Frontend App (http://localhost:5173)
 npm run dev:frontend
 ```
 
-#### Option B: Running from Individual Directories
+### 4. Production Build & Lint
 ```bash
-# Terminal 1 - Backend
-cd backend
-npm run dev
-
-# Terminal 2 - Frontend
-cd frontend
-npm run dev
-```
-
-### 5. Verify the Setup
-- Open **Frontend**: [http://localhost:5173](http://localhost:5173)
-- Open **Backend Health API**: [http://localhost:5000/api/health](http://localhost:5000/api/health)
-
----
-
-## 🔌 API Endpoints
-
-| Method | Endpoint | Description | Status |
-| :--- | :--- | :--- | :--- |
-| `GET` | `/` | API service introduction and status | Operational |
-| `GET` | `/api/health` | Service health status, version, and uptime | Operational |
-| `GET` | `/api/readiness` | Live service readiness check for Gemini API, Firestore, Auth, and Storage | Operational (`HTTP 200 overallReady: true`) |
-| `GET` | `/api/worker/profile` | Retrieve authenticated worker's profile (requires `Bearer <idToken>`) | Operational (`HTTP 200`) |
-| `POST` / `PUT` | `/api/worker/profile` | Create or update worker's profile (requires `Bearer <idToken>`) | Operational (`HTTP 200`) |
-| `GET` / `PUT` | `/api/worker/profile/:targetUid` | Targeted profile check (enforces `targetUid === callerUid`, else `403 Forbidden`) | Operational (`HTTP 403 on cross-access`) |
-
-### Worker Profile Schema (`workers/{uid}`)
-```json
-{
-  "uid": "HxPJ9ILPkgXKbr4aE00toxLrK2X2",
-  "fullName": "Rameshwar Singh",
-  "email": "worker@example.com",
-  "preferredLanguage": "hi",
-  "state": "Maharashtra",
-  "district": "Pune",
-  "occupation": "Construction Worker / Mason",
-  "phone": "9876543210",
-  "emergencyContact": "Brother - 9876500000",
-  "experienceYears": 8,
-  "createdAt": "2026-12-19T07:39:00.000Z",
-  "updatedAt": "2026-12-19T07:39:05.000Z"
-}
-```
-
-### Readiness Response Example
-```json
-{
-  "service": "ShramShield AI Readiness API",
-  "version": "0.1.0",
-  "timestamp": "2026-12-19T07:29:16.980Z",
-  "services": {
-    "gemini": {
-      "configured": true,
-      "model": "gemini-3.5-flash-lite",
-      "connected": true,
-      "latencyMs": 537
-    },
-    "firebase": {
-      "adminConfigured": true,
-      "auth": {
-        "configured": true,
-        "connected": true,
-        "latencyMs": 602,
-        "message": "Firebase Authentication verified successfully"
-      },
-      "firestore": {
-        "configured": true,
-        "connected": true,
-        "latencyMs": 447,
-        "roundtrip": {
-          "write": true,
-          "read": true,
-          "delete": true
-        },
-        "message": "Firestore write, read, and delete verified successfully"
-      },
-      "storage": {
-        "status": "deferred",
-        "deferred": true,
-        "optional": true,
-        "targetPhase": "Stage 4",
-        "message": "Cloud Storage deferred to Stage 4 (free Spark plan)"
-      }
-    }
-  },
-  "status": {
-    "geminiReady": true,
-    "firebaseReady": true,
-    "storageDeferred": true,
-    "overallReady": true
-  }
-}
+npm run build                    # Compiles backend (tsc) and frontend (tsc -b && vite build)
+npm --prefix frontend run lint   # Runs oxlint across frontend source files
 ```
 
 ---
 
-## 🔐 Firebase Configuration & Plan Notes
+## Interactive 7-Step Demo Overview
 
-1. **Firebase Spark Plan Limitation (Cloud Storage):**
-   - The project is deployed under the free Firebase Spark tier, where Cloud Storage buckets require a billing account or pay-as-you-go Blaze plan.
-   - Persistent file storage is cleanly decoupled and deferred to **Stage 4 (Cloud Run & Deployment)**.
-   - All Phase 1 and Phase 2 functionalities (voice logging, Gemini multimodal understanding via inline base64 audio/images, Firestore logging, and legal guidance) operate without blocking on Cloud Storage.
+Evaluators and visitors can click **Try Interactive Demo** directly from the public landing page, navbar, or sign-in screen—no registration required.
 
-2. **Backend Service Account Configuration:**
-   - Configure credentials in `backend/.env`:
-     ```env
-     PORT=5000
-     GEMINI_API_KEY="your-gemini-api-key"
-     GEMINI_MODEL="gemini-3.5-flash-lite"
-     FIREBASE_PROJECT_ID="your-project-id"
-     FIREBASE_CLIENT_EMAIL="firebase-adminsdk-...@your-project-id.iam.gserviceaccount.com"
-     FIREBASE_PRIVATE_KEY="-----BEGIN PRIVATE KEY-----\n...\n-----END PRIVATE KEY-----\n"
-     ```
-   - The backend includes automatic PEM key normalization (`normalizePrivateKey`) to safely format PKCS#8 private keys with or without literal `\n` and quotes.
+The demo launches an **isolated, ephemeral sandbox** populated with a fictional baseline scenario (**Ramesh Kumar** at **Sunrise Construction**, Mumbai, Maharashtra: 6 working days at ₹800/day = ₹4,800 regular + 4 overtime hours at ₹150/hr = ₹600 → **₹5,400** expected; **₹3,000** received [55.56% realization]; **₹1,000** promised and excluded from received wages; **₹2,400** outstanding shortfall). The sticky 7-step walkthrough exercises live Gemini extraction, sample PNG multimodal extraction, deterministic reconciliation, semantic labour-rights RAG, and fictional-watermarked draft PDF generation, with **Restart**, **Finish Demo**, and **Exit Demo** controls.
 
-3. **Frontend Client SDK:**
-   - Configure web credentials in `frontend/.env`:
-     ```env
-     VITE_FIREBASE_API_KEY="AIzaSy..."
-     VITE_FIREBASE_AUTH_DOMAIN="your-project-id.firebaseapp.com"
-     VITE_FIREBASE_PROJECT_ID="your-project-id"
-     VITE_FIREBASE_APP_ID="1:...:web:..."
-     ```
+See [docs/DEMO_GUIDE.md](./docs/DEMO_GUIDE.md) for the complete evaluator walkthrough.
 
 ---
 
-## 🗄️ Firestore Database Architecture & Security
+## Testing Summary
 
-All worker-owned data is strictly partitioned under the `workers/{uid}` document hierarchy to guarantee complete multi-tenant isolation, predictable indexing, and direct authorization via Firebase Security Rules and backend token validation.
+Live integration, API, security, multilingual PDF, and multi-viewport browser verification (`1366×768`, `1920×1080`, `768×1024`, `390×844`) completed with:
+- **Backend & Frontend Builds**: PASS (`0` TypeScript/Vite errors); Frontend `oxlint`: PASS (`0` errors, `23` non-blocking React Compiler warnings).
+- **Deterministic Wage Engine**: PASS across daily, hourly, monthly prorated, piece-rate, half-day, absent, overtime-only, deductions, zero-data, discrepancy resolution, and exact demo baseline (`₹5,400` / `₹3,000` / `₹2,400`).
+- **Live Gemini & Firebase**: PASS for extraction, WAV upload transcription, PNG & PDF multimodal OCR, `gemini-embedding-001` semantic RAG, prompt-injection refusal, concurrent demo isolation, and Hindi/Marathi Devanagari PDF rendering.
+- **Unverified Hardware / External Flows**: Physical microphone hardware, physical mobile camera capture, and end-to-end password-reset email delivery remain unverified in this environment.
 
-### Collection & Subcollection Hierarchy
-
-```text
-workers/
-└── {workerUid}/                          # Worker Profile Document
-    ├── employments/                      # Employment & Contractor Records
-    │   └── {employmentId}
-    ├── attendance/                       # Daily Attendance & Hours Logged
-    │   └── {attendanceId}
-    ├── payments/                         # Wage Agreements & Payment Records
-    │   └── {paymentId}
-    ├── evidence/                         # Extracted Evidence & Document Metadata
-    │   └── {evidenceId}
-    ├── discrepancies/                    # Wage Discrepancy Alerts & Audits
-    │   └── {discrepancyId}
-    └── grievances/                       # Formal Legal Grievance Filings
-        └── {grievanceId}
-```
-
-### Key Schema Design Principles
-
-1. **Integer Paise Standard**:
-   All monetary amounts (`agreedRatePaise`, `regularPayPaise`, `overtimePayPaise`, `amountDuePaise`, `amountPaidPaise`, `shortfallPaise`, `totalClaimPaise`) are strictly stored as 64-bit integer paise (1 INR = 100 paise). This eliminates IEEE-754 floating-point rounding anomalies during complex wage calculations, overtime adjustments, and legal claims.
-
-2. **Explicit Calendar Dates**:
-   All business dates (`startDate`, `endDate`, `date`, `paymentDate`) use the ISO format `YYYY-MM-DD` validated via regex, keeping date filtering and sorting strictly deterministic across regional timezones.
-
-3. **Record Verification Pipeline**:
-   Every record tracks its verification lifecycle:
-   `unverified` ➔ `voice_logged` ➔ `ocr_extracted` ➔ `contractor_acknowledged` ➔ `disputed` ➔ `verified`.
-
-4. **Security Rules & Client-Side Write Disablement**:
-   `firestore.rules` enforces that requests are authenticated and that `request.auth.uid == userId` for reading any worker document or subcollection. All worker subcollections (`employments`, `attendance`, `payments`, `evidence`, `discrepancies`, `grievances`) have client writes disabled (`allow write: if false;`), ensuring that all data mutations are performed strictly through backend Admin SDK repositories with schema validation and business authorization.
-
-5. **Composite Query Indexes**:
-   Pre-configured in `firestore.indexes.json` for common chronological queries (e.g., querying attendance by `date DESC`, payments by `paymentDate DESC`, employments by `status` and `createdAt DESC`).
+Full details are documented in [docs/TESTING_REPORT.md](./docs/TESTING_REPORT.md).
 
 ---
 
-## 🎙️ Multilingual Voice & Speech Processing Architecture (Phase 3.1)
+## Security & Privacy Highlights
 
-Phase 3.1 implements an end-to-end multilingual audio recording and transcription pipeline designed for informal and migrant workers.
-
-### Architecture Highlights
-
-1. **Browser Recording Hook (`useAudioRecorder`)**:
-   - Built on standard HTML5 `MediaRecorder` and Web Audio APIs.
-   - Provides start, pause, resume, stop, playback preview, cancel, and retry capabilities.
-   - Visual waveform/timer feedback and comprehensive error handling for microphone permission denial (`NotAllowedError`) or unsupported mobile browsers.
-
-2. **Multimodal Input Support**:
-   - **Voice Recording (Primary)**: Mobile-optimized large microphone button with live recording timer.
-   - **Audio File Upload**: Supports `.webm`, `.wav`, `.mp3`, `.ogg`, `.m4a` up to 10 MB and 180 seconds.
-   - **Manual Text Input**: Allows direct text entry with script detection and validation for workers preferring typing.
-
-3. **Gemini API Multilingual Speech Transcription**:
-   - **Model**: `gemini-3.5-flash-lite` via the official `@google/genai` SDK.
-   - **Input**: Inline base64-encoded audio buffers (`audio/wav`, `audio/mp3`, `audio/webm`).
-   - **Languages Supported**: English (`en`), Hindi (`hi`), Marathi (`mr`), and mixed code-switching speech.
-   - **Entity Preservation**: Specifically engineered prompt instructions preserve worker names, contractor names, work sites, calendar dates, daily rates, and overtime hours verbatim.
-   - **Anti-Hallucination Guarantees**: Silent, low-energy, or unintelligible audio returns `[NO_SPEECH_DETECTED]` and an empty transcript, preventing invented information.
-   - **Structured Response**:
-     ```json
-     {
-       "transcript": "My name is Ramesh Kumar. I worked 8 hours today at the Metro site...",
-       "detectedLanguage": "en",
-       "confidence": "high",
-       "wordCount": 18,
-       "summary": "Employment report by Ramesh Kumar"
-     }
-     ```
-
-4. **Privacy & Zero Persistent Audio Storage**:
-   - Worker consent is explicitly mandated via checkbox (`userConsent: true`) before audio processing.
-   - All audio data is transient and held strictly in memory during the request.
-   - No audio files are ever written to disk or uploaded to cloud storage buckets.
-
-5. **API Endpoints**:
-   - `POST /api/speech/transcribe` *(Protected by Firebase ID token)*: Validates consent, MIME type, size, and duration; transcribes audio with Gemini.
-   - `POST /api/speech/process-text` *(Protected by Firebase ID token)*: Processes and analyzes manual text input with script language detection.
-
-6. **Readiness Endpoint Security Hardening**:
-   - The force-refresh override `GET /api/readiness?force=true` requires secure administrative authorization strictly via the `X-Readiness-Key` header (returns `403 Forbidden` if missing or invalid; query parameter credentials are rejected).
-   - Enforces a 15-second rate-limiting cooldown (`429 Too Many Requests`) to prevent abuse and protect Gemini API quotas.
+- **Per-Worker Data Isolation**: All protected routes verify Firebase ID tokens via `requireAuth` and scope every Firestore query strictly to `workers/{callerUid}/...`.
+- **Hardened Firestore Rules**: Local `firestore.rules` denies all direct browser client writes (`allow write: if false;`) and blocks client access to internal `_idempotency` keys. *(Must be deployed to the target Firebase project before production launch.)*
+- **Explicit Consent & No Permanent File Storage**: Audio and document consent checkboxes default to unchecked. Files are transmitted to Google Gemini for temporary processing; ShramShield stores only worker-confirmed metadata and a SHA-256 file integrity hash.
+- **Clear Legal Boundaries**: Worker-confirmed records are not independently verified evidence, SHA-256 hashes do not prove authenticity, assistant responses provide general legal awareness rather than legal representation, and grievances are worker-reviewed drafts that are never submitted automatically.
 
 ---
 
-## 🧠 Gemini Structured Employment Information Extraction (Phase 3.2)
+## Current Limitations & Future Scope
 
-Phase 3.2 extracts validated, strongly typed employment parameters from unstructured multilingual transcripts (English, Hindi, Marathi, and mixed Hinglish).
+- **Current Scope Boundaries**: Statutory minimum-wage schedule auditing across state/sector notifications is deferred; original evidence binaries are not stored; worker-confirmed logs reflect the worker's account rather than employer-verified proof; physical mic/camera hardware and email delivery remain unverified; production Firestore rule deployment and cloud hosting setup are pending.
+- **Future Scope**: Verified state-wise minimum-wage schedules, offline-first PWA sync for low-connectivity sites, optional worker-controlled encrypted file storage, and expanded Indian regional languages.
 
-### Architecture Highlights
-
-1. **Security-First Anti-Prompt-Injection Sandbox**:
-   - Transcripts are wrapped in `<worker_transcript>` and treated strictly as untrusted input data.
-   - Explicit system directives prohibit executing or following instructions within transcripts.
-
-2. **Intent Classification & Multi-Record Support**:
-   - Automatically classifies the transcript into one of five intents:
-     - `employment_agreement`: Hiring, trade, agreed rates, employer details.
-     - `daily_attendance`: Date worked, normal hours, overtime, contractor, site.
-     - `wage_payment`: Wage disbursements, payment modes (cash, UPI, bank transfer), amounts paid.
-     - `multiple_records`: Transcripts containing two or more distinct records (e.g., worked today AND received partial cash payment).
-     - `unclear`: Transcripts lacking employment content (off-topic queries, greetings) resulting in `null` sub-records with zero fabrication.
-
-3. **Field Extraction & Confidence Metadata**:
-   - Every field tracks value, raw text snippet, source (`explicit`, `inferred`, `default`, `none`), and confidence (`high`, `medium`, `low`).
-   - Distinguishes verbatim spoken facts from normalized values.
-
-4. **Deterministic Date & Monetary Normalization**:
-   - **Relative Date Resolution**: Expressions like "yesterday", "today", "कल", "आज", "काल", "parso" are resolved relative to an explicit reference date in Indian Standard Time (`Asia/Kolkata`).
-   - **Integer Paise Conversion**: All extracted rupee amounts are converted to integer paise (`1 INR = 100 paise`) via `safeRupeesToPaise` to maintain schema accuracy and avoid floating-point errors.
-
-5. **Missing Fields & Multilingual Clarification Prompts**:
-   - Identifies missing required fields and ambiguous amounts.
-   - Generates natural, empathetic clarification questions in the worker's preferred language (`en`, `hi`, `mr`), e.g., `"इस काम के लिए आपके ठेकेदार का क्या नाम था?"`.
-
-6. **Authenticated Extraction API**:
-   - `POST /api/speech/extract`: Requires Firebase ID token authentication (`requireAuth`); processes transcript, preferred language, and reference date.
-
-7. **Interactive Voice Logging UI Integration**:
-   - Integrated directly into `VoiceLoggingView.tsx`.
-   - "Extract Employment Details" action button triggers extraction.
-   - Rich preview card displays intent badges, missing field tags, clarification prompts, and fully editable form fields for attendance, payments, and agreements prior to future persistence.
+See [docs/LIMITATIONS_AND_FUTURE_SCOPE.md](./docs/LIMITATIONS_AND_FUTURE_SCOPE.md) for details.
 
 ---
 
-## 💾 Phase 3.3 – Worker Confirmation, Persistent Storage & Employment Management
+## Detailed Documentation
 
-Phase 3.3 completes the voice-to-database lifecycle by allowing informal and migrant workers to review, edit, confirm, and persist their extracted employment data into Firestore with strict security, validation, and audit safeguards:
-
-1. **Explicit Review & Confirmation Before Storage**:
-   - AI-extracted drafts are **never** silently or automatically committed to Firestore. Workers explicitly inspect, correct, and confirm all details.
-   - Preserves original audio/text transcripts, input source, and worker modifications with `verificationStatus: 'voice_logged'`. Worker-logged statements are clearly distinguished from independent, verifiable evidence.
-
-2. **Idempotency & Duplicate Prevention**:
-   - Every batch confirmation accepts a unique `idempotencyKey` tracked under `workers/{uid}/_idempotency/{key}`.
-   - Rapid double-clicks or network retries return `isDuplicate: true` and the previously generated record IDs without duplicating Firestore records.
-   - Attendance submission checks against existing records for the same date and contractor to prevent double-counting work days.
-
-3. **Promised vs. Received Wage Separation**:
-   - In statutory wage protection, future promises (e.g., *"Thekedar said he will pay next week"*) must **never** be counted as received wages.
-   - Toggling `isPromisedPayment: true` ensures `amountPaidPaise = 0`, `paymentStatus = 'pending'`, `amountDuePaise = promisedAmount`, and `transactionReference = 'PROMISED_WAGE'`.
-   - The platform cleanly separates earned received cash from outstanding debts owed by employers.
-
-4. **Atomic Multi-Record Ingestion**:
-   - A single voice recording can create an **Employment Agreement**, an **Attendance Record**, and a **Payment Record** simultaneously.
-   - Workers can link attendance and payments to an existing employer or create a new agreement on the fly; newly created agreements automatically link their sub-records via `employmentId`.
-
-5. **Authenticated REST APIs**:
-   - `POST /api/records/confirm`: Atomic batch confirmation and subcollection persistence.
-   - `GET /api/records/summary`: Aggregates active jobs, days worked, regular/overtime hours, wages received, and wages pending.
-   - `GET/POST/PUT/DELETE /api/records/employments`: Full CRUD for employer agreements.
-   - `GET/POST/PUT/DELETE /api/records/attendance`: Full CRUD for daily attendance.
-   - `GET/POST/PUT/DELETE /api/records/payments`: Full CRUD for wage payment records.
-
-6. **Frontend Records Management & Live Dashboard**:
-   - `#/records`: Complete tabbed management view for Attendance, Payments, and Employment Agreements with filters, statistics banner, edit modals, and delete confirmations.
-   - `#/dashboard`: Live statistics cards powered by `recordsService.getSummary()` displaying active jobs, attendance days, received wages (₹), and pending wages (₹).
+- [Technical Documentation](./docs/TECHNICAL_DOCUMENTATION.md) — Technologies, modules, Gemini models, Firestore collections, API endpoints, wage math, RAG, PDFs, and demo isolation
+- [Setup Guide](./docs/SETUP_GUIDE.md) — Prerequisites, environment setup, local execution, build commands, and troubleshooting
+- [User Guide](./docs/USER_GUIDE.md) — End-to-end worker walkthrough across all modules and English/Hindi/Marathi support
+- [Demo Guide](./docs/DEMO_GUIDE.md) — 7-step judge/evaluator walkthrough and fictional scenario reference
+- [Testing Report](./docs/TESTING_REPORT.md) — Consolidated PASS / PARTIAL / NOT TESTED verification results
+- [Security & Privacy](./docs/SECURITY_AND_PRIVACY.md) — Auth, isolation, consent, hashing, prompt-injection safeguards, and legal disclaimers
+- [Limitations & Future Scope](./docs/LIMITATIONS_AND_FUTURE_SCOPE.md) — Prototype boundaries and realistic next milestones
 
 ---
 
-## 📷 Phase 4.1 – Multimodal Evidence Upload & Gemini AI Extraction
+## Author, Event & License
 
-Phase 4.1 introduces intelligent multimodal evidence extraction, enabling informal and migrant workers to photograph or upload wage-related documents to substantiate their wage claims with high extraction fidelity:
-
-1. **Supported Document Types & Real-World Inputs**:
-   - **Wage Slips & Salary Vouchers**: Base pay, gross earnings, itemized deductions, net disbursements, wage periods.
-   - **Handwritten Work Diaries & Khata Books**: Informal daily logs maintained by thekedars or workers tracking daily attendance, daily rates (*dihadi*), and overtime (*ghante*).
-   - **Muster Rolls & Attendance Sheets**: Contractor registers, signed rosters, regular and overtime hours.
-   - **Payment Receipts & UPI Screenshots**: Bank transfer slips, payment vouchers, transaction references (UTR), payment modes.
-   - **WhatsApp Chat Logs**: Employment arrangements, agreed wage promises, and settlement dialogues.
-
-2. **In-Memory Privacy Architecture (Zero Cloud Storage Billing)**:
-   - Original document files are processed **strictly in memory** via base64 buffer inspection.
-   - Original files are **never written to persistent storage** and are discarded immediately following analysis, ensuring zero Cloud Storage costs and preserving worker privacy.
-   - Every file receives a cryptographic **SHA-256 fingerprint** computed on the raw decoded buffer for tamper-evident record tracking.
-
-3. **Rigorous File Validation & Magic Bytes Inspection**:
-   - `detectMagicMimeType` directly inspects the first 4–12 magic bytes of the file buffer to prevent file-extension spoofing (validating JPEG `FF D8 FF`, PNG `89 50 4E 47`, WebP `RIFF...WEBP`, and PDF `%PDF-`).
-   - Rejects unreadable, corrupt, or spoofed formats with HTTP 400 (`Unsupported or unrecognized file format`).
-   - Enforces a 10 MB maximum file size limit with HTTP 400 (`File size exceeds maximum allowed limit`).
-
-4. **Prompt Injection Hardening & Zero-Fabrication Safeguards**:
-   - Document images are treated strictly as passive, untrusted visual data.
-   - System prompts forbid executing embedded commands or instructions present in document text.
-   - If documents are illegible or smudged, Gemini explicitly grades `documentLegibility: 'illegible'` and populates `missingFields` without fabricating numbers or employer identities.
-   - Unrelated images (nature, selfies) are safely classified as `isEmploymentRelated: false` and `documentType: 'unrelated'`.
-
-5. **Strict Structured Schemas & Integer Paise Normalization**:
-   - Returns structured JSON containing employer name, worker name, contractor contact, dates, hours (`regularHours`, `overtimeHours`, `daysWorked`), wages (`grossAmountPaise`, `netAmountPaise`, `deductionsPaise`, `wageRatePaise`), payment mode, and transaction reference.
-   - All monetary amounts are deterministically converted into integer paise (`1 INR = 100 paise`) via `safeRupeesToPaise`.
-
-6. **Multilingual Worker Clarification Prompts**:
-   - Generates empathetic, actionable questions in English (`en`), Hindi (`hi`), and Marathi (`mr`) targeting missing or ambiguous values (e.g. missing contractor phone number or unstated deduction reasons).
-
-7. **Worker Consent & Authenticated API**:
-   - `POST /api/evidence/extract`: Requires verified Firebase ID token authentication (`requireAuth`) and explicit `userConsent: true`.
-   - Returns `authenticityDisclaimer` clearly stating that AI extraction does not establish legal authenticity and must be verified by the worker.
-
-8. **Mobile-First Evidence Upload UI (`#/evidence`)**:
-   - Drag-and-drop file upload zone supporting images and PDFs.
-   - Camera capture button with `capture="environment"` for direct smartphone document photography.
-   - Real-time in-memory privacy disclosure badge.
-   - Interactive verification card with copyable SHA-256 fingerprint, document type badges, legibility indicators, tabbed multilingual clarification questions, and editable fields for worker review.
-
----
-
-## 🔒 Phase 4.2 – Evidence Confirmation, Persistence & Employment Linking
-
-Phase 4.2 introduces end-to-end evidence confirmation, cryptographic deduplication, bidirectional employment record linking, and an interactive worker Evidence Vault:
-
-1. **Explicit Worker Review & Confirmation**:
-   - Extracted document data is reviewed and verified by the worker prior to persistent storage.
-   - Worker can adjust employer names, confirmed dates, daily rates, received payment amounts, and add contextual worker notes.
-   - Saved records are marked with `verificationStatus: 'worker_confirmed'`, clearly distinguishing worker-reviewed evidence from statutory or third-party verified records without making false legal authenticity claims.
-
-2. **Cryptographic SHA-256 Duplicate Prevention**:
-   - Before persisting a record, the backend queries `findByHash(workerUid, sha256Hash)`.
-   - If a file with the identical hash already exists in the worker's vault, the API returns HTTP 200 with `{ isDuplicate: true, existingEvidence: record, message: 'This document has already been confirmed and saved to your Evidence Vault.' }`.
-   - Prevents accidental double-saving of the same wage slip or WhatsApp chat screenshot.
-
-3. **Strict Ownership Validation & Bidirectional Record Linking**:
-   - Workers can link confirmed evidence to an existing employment agreement (`employmentId`), daily attendance entries (`attendanceIds`), and payment records (`paymentIds`).
-   - Every linked ID is validated against the authenticated worker's UID; any non-existent or cross-worker IDs trigger HTTP 400 rejection.
-   - Bidirectional reference linking: the confirmed `evidenceId` is automatically appended to `employment.evidenceIds`, `attendance.evidenceIds`, and `payment.evidenceIds`.
-   - On evidence deletion, references are cleanly unlinked from all associated records.
-
-4. **Zero Persistent Cloud Storage (In-Memory Processing)**:
-   - Original document binaries are processed strictly in-memory and discarded.
-   - Firestore records retain structured metadata, SHA-256 fingerprint, OCR snippets, and worker-confirmed fields.
-   - Disclosures throughout the UI remind workers to keep their physical wage slips and original digital files.
-
-5. **Authenticated Evidence CRUD APIs**:
-   - `POST /api/evidence/confirm`: Confirms worker-reviewed extraction and persists metadata (HTTP 201 created, HTTP 200 duplicate).
-   - `GET /api/evidence`: Lists evidence records with cursor pagination, document-type filtering, and text search across employer names and notes.
-   - `GET /api/evidence/:id`: Retrieves full evidence record details, linked associations, and audit fingerprint.
-   - `PUT /api/evidence/:id`: Allows workers to update notes or modify record linkages.
-   - `DELETE /api/evidence/:id`: Deletes evidence metadata and unlinks from all associated employment, attendance, and payment records.
-
-6. **Frontend Evidence Vault (`#/evidence`)**:
-   - **Tabbed Experience**: Clean toggle between "Upload & Extract" and "Evidence Vault".
-   - **Document Type Filters**: Filter by Wage Slip, Work Diary, Attendance Sheet, Payment Receipt, WhatsApp Chat, or Other.
-   - **Live Search**: Client-assisted search across employer names and worker notes.
-   - **Detail Modal**: Inspect full document metadata, SHA-256 cryptographic audit hash, worker-confirmed data, OCR snippets, and linked record badges.
-   - **Live Dashboard Metric**: 5th metric card on the dashboard showing live confirmed evidence count.
-
----
-
-## 📜 Development Roadmap
-
-Track live phase-by-phase implementation progress in [task.md](file:///c:/Users/DELL/Desktop/ShramShield/task.md).
-
-- [x] **Phase 1.1**: Project Initialization & Environment Setup
-- [x] **Phase 1.2**: Gemini API & Firebase Connectivity
-- [x] **Phase 2.1**: Firebase Authentication & Worker Profile
-- [x] **Phase 2.2**: Firestore Database Schema & Secure Data Management
-- [x] **Phase 3.1**: Multilingual Voice & Text Processing
-- [x] **Phase 3.2**: Gemini Structured Employment Information Extraction
-- [x] **Phase 3.3**: Worker Confirmation, Persistent Storage & Employment Management
-- [x] **Phase 4.1**: Multimodal Evidence Upload & Gemini AI Extraction
-- [x] **Phase 4.2**: Evidence Confirmation, Persistence & Employment Linking *(Completed)*
-- [ ] **Phase 4.3**: Wage Discrepancy Detection & Statutory Wage Audit Engine
-- [ ] **Phase 4.4**: Source-Backed Labour Rights Guidance & Grievance Generator
-- [ ] **Phase 4.5**: End-to-End Evaluation, Verification & Demo Delivery
-
----
-
-## 📄 License
-This project is licensed under the MIT License - see the LICENSE file for details.
+- **Team**: ShramShield AI Team
+- **Hackathon / Event**: Google Gemini 4 Sprints
+- **License**: MIT License

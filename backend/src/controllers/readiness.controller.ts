@@ -15,32 +15,44 @@ let cachedReadiness: CachedReadiness | null = null;
 
 export const getReadinessStatus = async (req: Request, res: Response): Promise<void> => {
   const forceQuery = req.query.force === 'true';
-  const forceKey = req.headers['x-readiness-key'] as string;
+  const detailedQuery = req.query.detailed === 'true';
+  const providedKey = (req.headers['x-readiness-key'] as string) || '';
   const isProd = process.env.NODE_ENV === 'production';
-  // Never fall back to a hardcoded force key in production
-  const configuredForceKey = process.env.READINESS_FORCE_KEY || (isProd ? '' : 'shramshield-admin-dev');
+
+  // Administrative key for force refresh and detailed internal diagnostics
+  const configuredAdminKey =
+    process.env.READINESS_ADMIN_KEY ||
+    process.env.READINESS_FORCE_KEY ||
+    (isProd ? '' : 'shramshield-admin-dev');
+
+  const hasAdminAccess = Boolean(
+    configuredAdminKey && providedKey && providedKey === configuredAdminKey
+  );
   const now = Date.now();
 
   let forceRefresh = false;
-  if (forceQuery) {
-    if (!configuredForceKey || !forceKey || forceKey !== configuredForceKey) {
+  if (detailedQuery || forceQuery) {
+    if (!configuredAdminKey || !hasAdminAccess) {
       res.status(403).json({
         error: 'Forbidden',
-        message: 'Readiness force-refresh override requires administrative authorization via X-Readiness-Key header.',
+        message:
+          'Detailed readiness diagnostics and force-refresh require administrative authorization via X-Readiness-Key header.',
       });
       return;
     }
 
-    // Rate-limit force-refresh to at most once per 15 seconds to protect Gemini API quota
-    if (cachedReadiness && now - cachedReadiness.timestampMs < 15000) {
-      res.status(429).json({
-        error: 'Too Many Requests',
-        message: 'Readiness force-refresh is rate-limited. Please wait at least 15 seconds between live probes.',
-        cacheAgeMs: now - cachedReadiness.timestampMs,
-      });
-      return;
+    if (forceQuery) {
+      // Rate-limit force-refresh to at most once per 15 seconds to protect Gemini API quota
+      if (cachedReadiness && now - cachedReadiness.timestampMs < 15000) {
+        res.status(429).json({
+          error: 'Too Many Requests',
+          message: 'Readiness force-refresh is rate-limited. Please wait at least 15 seconds between live probes.',
+          cacheAgeMs: now - cachedReadiness.timestampMs,
+        });
+        return;
+      }
+      forceRefresh = true;
     }
-    forceRefresh = true;
   }
 
   // Return cached result if valid and not forced (never cache 503 failures for 60 seconds)
@@ -105,14 +117,16 @@ export const getReadinessStatus = async (req: Request, res: Response): Promise<v
           configured: firestoreCheck.configured,
           connected: firestoreCheck.success,
           latencyMs: firestoreCheck.latencyMs,
-          roundtrip: {
-            write: firestoreCheck.writeOk ?? false,
-            read: firestoreCheck.readOk ?? false,
-            delete: firestoreCheck.deleteOk ?? false,
-          },
+          ...(hasAdminAccess && {
+            roundtrip: {
+              write: firestoreCheck.writeOk ?? false,
+              read: firestoreCheck.readOk ?? false,
+              delete: firestoreCheck.deleteOk ?? false,
+            },
+          }),
           ...(firestoreCheck.message && { message: firestoreCheck.message }),
           ...(firestoreCheck.error && {
-            error: isProd ? 'Firestore connectivity check failed' : firestoreCheck.error,
+            error: isProd && !hasAdminAccess ? 'Firestore connectivity check failed' : firestoreCheck.error,
           }),
         },
         storage: {

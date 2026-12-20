@@ -1,0 +1,45 @@
+# ==============================================================================
+# ShramShield AI - Docker Ignore Configuration (.dockerignore)
+# Prevents credentials, development dependencies, and non-essential artifacts
+# from entering the production container build context.
+# ==============================================================================
+
+# Version control & repository metadata
+.git
+.gitignore
+.gitattributes
+
+# Secrets & Environment Files (CRITICAL: Never include real secrets in images)
+**/.env
+**/.env.*
+!**/.env.example
+*.pem
+*.key
+*.cert
+*serviceAccount*.json
+*service-account*.json
+*credentials*.json
+
+# Local dependencies & build artifacts (rebuilt deterministically inside Docker)
+**/node_modules
+backend/dist
+frontend/dist
+dist
+build
+
+# Editor & OS configuration
+.vscode
+.idea
+.gemini
+.agents
+.DS_Store
+Thumbs.db
+
+# Documentation, test reports & temporary scratch files
+docs
+scratch
+architecture.html
+task.md
+*.log
+coverage
+.nyc_output

@@ -197,6 +197,7 @@ See [docs/LIMITATIONS_AND_FUTURE_SCOPE.md](./docs/LIMITATIONS_AND_FUTURE_SCOPE.m
 
 - [Technical Documentation](./docs/TECHNICAL_DOCUMENTATION.md) — Technologies, modules, Gemini models, Firestore collections, API endpoints, wage math, RAG, PDFs, and demo isolation
 - [Setup Guide](./docs/SETUP_GUIDE.md) — Prerequisites, environment setup, local execution, build commands, and troubleshooting
+- [Cloud Run Deployment Guide](./docs/CLOUD_RUN_DEPLOYMENT.md) — Multi-stage Docker configuration, Google Secret Manager setup, and Cloud Run deployment for project `gdp-event-fl63qi`
 - [User Guide](./docs/USER_GUIDE.md) — End-to-end worker walkthrough across all modules and English/Hindi/Marathi support
 - [Demo Guide](./docs/DEMO_GUIDE.md) — 7-step judge/evaluator walkthrough and fictional scenario reference
 - [Testing Report](./docs/TESTING_REPORT.md) — Consolidated PASS / PARTIAL / NOT TESTED verification results

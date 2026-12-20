@@ -21,8 +21,10 @@ function normalizePrivateKey(rawKey?: string): string {
 
 export const config = {
   port: process.env.PORT ? parseInt(process.env.PORT, 10) : 5000,
+  host: process.env.HOST || '0.0.0.0',
   nodeEnv: process.env.NODE_ENV || 'development',
   corsOrigin: process.env.CORS_ORIGIN || 'http://localhost:5173',
+  staticPath: process.env.STATIC_PATH || '',
 
   // Google Gemini API Configuration
   gemini: {

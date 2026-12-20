@@ -1,26 +1,25 @@
 # ShramShield AI – Development Task & Phase Tracker
 > **Project:** AI-powered wage protection platform for informal and migrant workers  
 > **Event:** Google Gemini 4 Sprints  
-> **Current Status:** Phase 4.2 Completed  
+> **Current Status:** Stages 1–8, Phases 9.1–9.4.1 & Final Pre-Deployment Stabilization Completed (Ready for Deployment)  
 
 ---
 
 ## 📊 Phase-Wise Progress Overview
 
-| Phase | Description | Status |
+| Phase / Stage | Description | Status |
 | :--- | :--- | :--- |
-| **Phase 1.1** | Project Initialization & Environment Setup | ✅ **COMPLETED** |
-| **Phase 1.2** | Gemini API & Firebase Connectivity | ✅ **COMPLETED** |
-| **Phase 2.1** | Firebase Authentication & Worker Profile | ✅ **COMPLETED** |
-| **Phase 2.2** | Firestore Database Schema & Secure Data Management | ✅ **COMPLETED** |
-| **Phase 3.1** | Multilingual Voice & Text Processing | ✅ **COMPLETED** |
-| **Phase 3.2** | Gemini Structured Employment Information Extraction | ✅ **COMPLETED** |
-| **Phase 3.3** | Worker Confirmation & Multi-Record Subcollection Ingestion | ✅ **COMPLETED** |
-| **Phase 4.1** | Multimodal Evidence Upload & Gemini AI Extraction | ✅ **COMPLETED** |
-| **Phase 4.2** | Evidence Confirmation, Persistence & Employment Linking | ✅ **COMPLETED** |
-| **Phase 4.3** | Wage Discrepancy Detection & Statutory Wage Audit Engine | ⏳ Pending |
-| **Phase 4.4** | Source-Backed Labour Rights Guidance & Grievance Generator | ⏳ Pending |
-| **Phase 4.5** | End-to-End Evaluation, Verification & Cloud Run Deployment | ⏳ Pending |
+| **Stage 1 (Phases 1.1–1.2)** | Project Initialization, Gemini API & Firebase Connectivity | ✅ **COMPLETED** |
+| **Stage 2 (Phases 2.1–2.2)** | Firebase Auth, Worker Profile & Firestore Schema | ✅ **COMPLETED** |
+| **Stage 3 (Phases 3.1–3.3)** | Multilingual Voice/Text Logging, Gemini Extraction & Atomic Confirmation | ✅ **COMPLETED** |
+| **Stage 4 (Phases 4.1–4.2)** | Multimodal Evidence Extraction, SHA-256 Hashing & Evidence Vault | ✅ **COMPLETED** |
+| **Stage 5 (Phases 5.1–5.2)** | Deterministic Paise Wage Engine, Discrepancy Detection & Wage Protection UI | ✅ **COMPLETED** |
+| **Stage 6** | Labour Rights RAG (`gemini-embedding-001`) & Multilingual Assistant | ✅ **COMPLETED** |
+| **Stage 7** | AI Grievance Assistance & Unicode Devanagari Draft PDFs | ✅ **COMPLETED** |
+| **Stage 8** | Professional Light-Theme SaaS Website & Full Frontend Integration | ✅ **COMPLETED** |
+| **Phases 9.1–9.4** | E2E Testing, Bug Fixes, Premium Responsive UI & Security/Legal Hardening | ✅ **COMPLETED** |
+| **Phase 9.4.1 & Final Stabilization** | Consolidated UI/Logic Refinements, Multilingual Onboarding, Isolated 7-Step Interactive Demo & Full Automated Verification | ✅ **COMPLETED** |
+| **Phase 9.5** | Final Documentation & Production Deployment | ⏳ Pending Approval |
 
 ---
 
@@ -483,3 +482,14 @@
 - Automated reconciliation between recorded attendance, agreed daily/piece rates, and actual disbursements.
 - Statutory minimum wage benchmark comparison by state and occupation category.
 - Generation of itemized wage shortfall alerts and persistence in `workers/{uid}/wageDiscrepancies`.
+
+
+---
+
+## 🎯 Stages 5–8, Phases 9.1–9.4.1 & Final Pre-Deployment Stabilization Summary
+
+- [x] **Stage 5 (Wage Protection)**: Deterministic integer paise engine (daily, hourly, monthly, piece-rate, overtime-only, deductions, promised vs received separation), discrepancy detection without double-counting promised payments, zero-data insufficient-data guards, and multilingual Gemini explanations.
+- [x] **Stage 6 (Labour Rights RAG)**: Verified Indian labour law knowledge base (aligned with Nov 21, 2025 Labour Code commencement, OSH Code Sec 55 & 59–62, LSA Act Sec 12(f)/(h) & 13, SAMADHAN Central vs State sphere), live `gemini-embedding-001` semantic retrieval with explicit retrieval mode disclosure, clickable citations, and multi-turn conversation persistence.
+- [x] **Stage 7 (Grievance Assistance & Unicode PDFs)**: Worker-reviewed grievance drafting in EN/HI/MR, insufficient-data guard preventing fabricated claims, bundled SIL OFL Noto Sans Devanagari fonts, and clearly watermarked Fictional Demo PDFs.
+- [x] **Stages 8 & 9.3–9.4.1 (Light SaaS UI, Onboarding & Interactive Demo)**: Responsive sidebar (`AppShell`), clean public navbar across 390px/768px/1366px/1920px, Voice Logging single employer linking + EN/HI/MR transliteration matching + atomic idempotency + unchecked consent defaults, 7-step EN/HI/MR onboarding guide (`OnboardingGuideModal`), and isolated 7-step fictional evaluator demo (`Ramesh Kumar / Sunrise Construction` — ₹5,400 expected, ₹3,000 received, ₹1,000 promised, ₹2,400 shortfall, 55.56% realization).
+- [x] **Phase 9.4 (Security & Privacy Hardening)**: Locked down `firestore.rules` (all client writes denied), rate limiting, multi-origin CORS allowlist, scoped 15MB upload limits, safe error handling, zero tracked secrets in Git, and verified honest disclosures across Profile, Evidence Vault, Wage Protection, Assistant, and Grievance pages.

@@ -2,50 +2,69 @@ rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
 
-    // Default deny-all policy
+    // Default deny-all policy for every collection not explicitly matched below
     match /{document=**} {
       allow read, write: if false;
     }
 
-    // Worker document and all worker-owned subcollections
+    // Worker root document and worker-owned subcollections.
+    // All mutations are performed exclusively through authenticated backend APIs
+    // via Firebase Admin SDK so backend validation, ownership checks, and idempotency
+    // cannot be bypassed from browser clients.
     match /workers/{userId} {
-      // Worker can only read/write their own profile
-      allow read, write: if request.auth != null && request.auth.uid == userId;
+      allow read: if request.auth != null && request.auth.uid == userId;
+      allow write: if false;
 
-      // 1. Employment and Employer records (read-only for client; managed securely via backend repository)
+      // 1. Employment agreements
       match /employments/{employmentId} {
         allow read: if request.auth != null && request.auth.uid == userId;
         allow write: if false;
       }
 
-      // 2. Attendance and working hours records (read-only for client; managed securely via backend repository)
+      // 2. Attendance and working hours records
       match /attendance/{attendanceId} {
         allow read: if request.auth != null && request.auth.uid == userId;
         allow write: if false;
       }
 
-      // 3. Wage agreements and payment records (read-only for client; managed securely via backend repository)
+      // 3. Payment records
       match /payments/{paymentId} {
         allow read: if request.auth != null && request.auth.uid == userId;
         allow write: if false;
       }
 
-      // 4. Evidence metadata and extracted information (read-only for client; managed securely via backend repository)
+      // 4. Evidence metadata and SHA-256 hashes (no raw binaries stored)
       match /evidence/{evidenceId} {
         allow read: if request.auth != null && request.auth.uid == userId;
         allow write: if false;
       }
 
-      // 5. Wage discrepancies and statutory violation alerts (read-only for client; managed securely via backend repository)
+      // 5. Wage discrepancy alerts
       match /discrepancies/{discrepancyId} {
         allow read: if request.auth != null && request.auth.uid == userId;
         allow write: if false;
       }
 
-      // 6. Formal grievance reports and legal petitions (read-only for client; managed securely via backend repository)
+      // 6. Worker-reviewed grievance drafts
       match /grievances/{grievanceId} {
         allow read: if request.auth != null && request.auth.uid == userId;
         allow write: if false;
+      }
+
+      // 7. Labour Rights Assistant conversations & messages
+      match /conversations/{conversationId} {
+        allow read: if request.auth != null && request.auth.uid == userId;
+        allow write: if false;
+
+        match /messages/{messageId} {
+          allow read: if request.auth != null && request.auth.uid == userId;
+          allow write: if false;
+        }
+      }
+
+      // 8. Internal backend idempotency keys (never exposed to clients)
+      match /_idempotency/{key} {
+        allow read, write: if false;
       }
     }
   }

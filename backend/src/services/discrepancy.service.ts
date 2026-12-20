@@ -114,16 +114,26 @@ export class DiscrepancyService {
       });
     }
 
-    // C. Delayed / Promised Payments Not Received
+    // C. Pending vs Overdue Promised Payments Not Yet Received (Never double-counted on top of outstandingBalancePaise)
     if (calc.breakdown.pendingPaymentsPaise > 0) {
+      const todayIso = new Date().toISOString().split('T')[0];
+      const promisedLogs = calc.itemizedLogs.paymentLogs.filter((p) => p.isPromised);
+      const hasOverduePromise = promisedLogs.some((p) => Boolean(p.paymentDate) && p.paymentDate < todayIso);
+      const alreadyCapturedInShortfall = calc.breakdown.outstandingBalancePaise > 0;
+      const promiseLabel = hasOverduePromise ? 'Overdue Promised Payment' : 'Pending Promised Payment (Not Received)';
+      const shortfallNote = alreadyCapturedInShortfall
+        ? `This ₹${calc.breakdown.pendingPaymentsRupees.toLocaleString('en-IN')} promise is tracked separately — it is NOT counted as received wages and is NOT added on top of your ₹${calc.breakdown.outstandingBalanceRupees.toLocaleString('en-IN')} outstanding shortfall.`
+        : `These ₹${calc.breakdown.pendingPaymentsRupees.toLocaleString('en-IN')} promised funds have not yet been received and do not constitute settled wages.`;
+
       rawDetected.push({
         discrepancyType: 'delayed_payment',
-        title: `Unpaid Promised Wages of ₹${calc.breakdown.pendingPaymentsRupees.toLocaleString('en-IN')}`,
-        description: `Employer/contractor recorded ₹${calc.breakdown.pendingPaymentsRupees.toLocaleString('en-IN')} as pending or promised payments. These have not yet been disbursed and do not constitute settled wages.`,
+        title: `${promiseLabel}: ₹${calc.breakdown.pendingPaymentsRupees.toLocaleString('en-IN')}`,
+        description: `${shortfallNote}`,
         calculatedStatutoryDuePaise: calc.breakdown.pendingPaymentsPaise,
         actualDisbursedPaise: 0,
-        shortfallPaise: calc.breakdown.pendingPaymentsPaise,
-        severity: calc.breakdown.pendingPaymentsPaise >= 100000 ? 'high' : 'medium',
+        // Never double-count promised amount as an additional shortfall when unpaid balance already captures it
+        shortfallPaise: alreadyCapturedInShortfall ? 0 : calc.breakdown.pendingPaymentsPaise,
+        severity: hasOverduePromise && calc.breakdown.pendingPaymentsPaise >= 100000 ? 'high' : 'medium',
         status: 'detected',
         periodStartDate: calc.period.startDate,
         periodEndDate: calc.period.endDate,

@@ -50,7 +50,8 @@ export class GrievanceController {
       });
     } catch (error: unknown) {
       const msg = error instanceof Error ? error.message : 'Draft generation failed';
-      res.status(500).json({ success: false, error: msg });
+      const status = msg.toLowerCase().includes('insufficient') || msg.toLowerCase().includes('not found') ? 400 : 500;
+      res.status(status).json({ success: false, error: msg });
     }
   }
 
@@ -203,7 +204,11 @@ export class GrievanceController {
 
       const rawId = req.params.id;
       const id = Array.isArray(rawId) ? rawId[0] : rawId;
-      const pdfBuffer = await grievanceService.generatePdf(user.uid, id);
+      const isDemo =
+        Boolean(user.email?.endsWith('@demo.shramshield.invalid')) ||
+        user.uid.startsWith('demo_') ||
+        Boolean((user as unknown as Record<string, unknown>).isDemo);
+      const pdfBuffer = await grievanceService.generatePdf(user.uid, id, isDemo);
 
       res.setHeader('Content-Type', 'application/pdf');
       res.setHeader('Content-Disposition', `attachment; filename="ShramShield-Grievance-${id}.pdf"`);
@@ -211,7 +216,8 @@ export class GrievanceController {
       res.end(pdfBuffer);
     } catch (error: unknown) {
       const msg = error instanceof Error ? error.message : 'Failed to generate PDF';
-      res.status(500).json({ success: false, error: msg });
+      const statusCode = msg.toLowerCase().includes('not found') ? 404 : 500;
+      res.status(statusCode).json({ success: false, error: msg });
     }
   }
 }

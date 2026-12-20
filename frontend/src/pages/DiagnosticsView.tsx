@@ -106,20 +106,20 @@ export const DiagnosticsView: React.FC<DiagnosticsViewProps> = ({ onNavigate }) 
           disabled={loading}
           className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs font-medium shadow-xs transition-colors disabled:opacity-50"
         >
-          <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin text-amber-600' : ''}`} />
+          <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin text-indigo-600' : ''}`} />
           <span>Re-verify Services</span>
         </button>
       </div>
 
       {/* Hero Header */}
-      <div className="bg-white border border-slate-200 rounded-2xl p-6 sm:p-8 shadow-xs">
-        <div className="flex items-center gap-3 mb-2">
-          <div className="w-10 h-10 rounded-xl bg-amber-50 text-amber-600 border border-amber-200 flex items-center justify-center">
+      <div className="bg-white border border-slate-200/80 rounded-2xl p-5 sm:p-7 shadow-2xs">
+        <div className="flex items-start sm:items-center gap-3.5 mb-1">
+          <div className="w-11 h-11 rounded-2xl bg-indigo-50 text-indigo-600 border border-indigo-200 flex items-center justify-center shrink-0">
             <Shield className="w-5 h-5" />
           </div>
           <div>
-            <h1 className="text-xl sm:text-2xl font-bold text-slate-900">
-              System Connectivity & Infrastructure Diagnostics
+            <h1 className="text-lg sm:text-2xl font-extrabold text-slate-900 tracking-tight">
+              System Connectivity &amp; Diagnostics
             </h1>
             <p className="text-xs text-slate-500">
               Live verification of Google Gemini API, Firebase Authentication, and Firestore Database
@@ -141,7 +141,7 @@ export const DiagnosticsView: React.FC<DiagnosticsViewProps> = ({ onNavigate }) 
         <div className="bg-white border border-slate-200 rounded-xl p-5 shadow-xs flex flex-col justify-between">
           <div>
             <div className="flex items-center justify-between mb-3">
-              <div className="p-2 bg-amber-50 rounded-lg text-amber-600">
+              <div className="p-2 bg-indigo-50 rounded-lg text-indigo-600">
                 <Sparkles className="w-5 h-5" />
               </div>
               {readiness?.services.gemini.connected ? (

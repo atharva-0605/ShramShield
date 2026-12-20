@@ -142,7 +142,7 @@ Your Instructions:
    }`;
 
     try {
-      const response = await ai.models.generateContent({
+      const response = await geminiService.generateContentWithRetry({
         model,
         contents: [
           {
@@ -164,6 +164,7 @@ Your Instructions:
           responseMimeType: 'application/json',
           temperature: 0.1, // Low temperature for high fidelity verbatim transcription
         },
+        timeoutMs: 25000,
       });
 
       const responseText = response.text || '';

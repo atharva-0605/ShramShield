@@ -1,7 +1,37 @@
 import React, { createContext, useContext, useEffect, useState, useMemo, useCallback } from 'react';
 import { authService } from '../services/auth.service';
 import { profileService } from '../services/profile.service';
+import { demoService } from '../services/demo.service';
 import type { WorkerProfile, WorkerProfileInput } from '../types/auth';
+
+const DEMO_META_KEY = 'shramshield_demo_meta';
+
+interface StoredDemoMeta {
+  isDemo: boolean;
+  expiresAt?: string;
+  employmentId?: string;
+}
+
+function readDemoMeta(): StoredDemoMeta | null {
+  try {
+    const raw = sessionStorage.getItem(DEMO_META_KEY);
+    return raw ? (JSON.parse(raw) as StoredDemoMeta) : null;
+  } catch {
+    return null;
+  }
+}
+
+function writeDemoMeta(meta: StoredDemoMeta | null) {
+  try {
+    if (!meta) {
+      sessionStorage.removeItem(DEMO_META_KEY);
+    } else {
+      sessionStorage.setItem(DEMO_META_KEY, JSON.stringify(meta));
+    }
+  } catch {
+    // ignore storage errors
+  }
+}
 
 interface AuthContextValue {
   user: {
@@ -15,12 +45,21 @@ interface AuthContextValue {
   profileLoading: boolean;
   error: string | null;
   isNewUser: boolean;
+  // Isolated Evaluator Demo State
+  isDemo: boolean;
+  demoLoading: boolean;
+  demoExpiresAt: string | null;
+  demoEmploymentId: string | null;
+  demoRefreshNonce: number;
   login: (email: string, password: string) => Promise<void>;
   register: (email: string, password: string) => Promise<void>;
   logout: () => Promise<void>;
   resetPassword: (email: string) => Promise<void>;
   refreshProfile: () => Promise<void>;
   updateProfile: (data: WorkerProfileInput) => Promise<WorkerProfile>;
+  startDemo: () => Promise<void>;
+  restartDemo: () => Promise<void>;
+  exitDemo: () => Promise<void>;
   clearError: () => void;
 }
 
@@ -39,6 +78,13 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const [error, setError] = useState<string | null>(null);
   const [isNewUser, setIsNewUser] = useState<boolean>(false);
 
+  // Demo sandbox states
+  const [isDemo, setIsDemo] = useState<boolean>(false);
+  const [demoLoading, setDemoLoading] = useState<boolean>(false);
+  const [demoExpiresAt, setDemoExpiresAt] = useState<string | null>(null);
+  const [demoEmploymentId, setDemoEmploymentId] = useState<string | null>(null);
+  const [demoRefreshNonce, setDemoRefreshNonce] = useState<number>(0);
+
   const clearError = useCallback(() => setError(null), []);
 
   const loadProfile = useCallback(async () => {
@@ -54,7 +100,6 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       }
     } catch (err: unknown) {
       console.warn('[AuthContext] Failed to load worker profile:', err);
-      // Profile might not exist yet for new registration
       setIsNewUser(true);
     } finally {
       setProfileLoading(false);
@@ -70,22 +115,43 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         if (!isMounted) return;
 
         if (firebaseUser) {
-          const token = await firebaseUser.getIdToken();
+          const tokenResult = await firebaseUser.getIdTokenResult();
+          const token = tokenResult.token;
+          const isDemoAccount =
+            Boolean(tokenResult.claims?.isDemo) ||
+            Boolean(firebaseUser.email?.endsWith('@demo.shramshield.invalid')) ||
+            firebaseUser.uid.startsWith('demo_');
+
           setUser({
             uid: firebaseUser.uid,
             email: firebaseUser.email,
             emailVerified: firebaseUser.emailVerified,
           });
           setIdToken(token);
-          setLoading(false);
 
-          // Fetch profile for authenticated user
+          if (isDemoAccount) {
+            const stored = readDemoMeta();
+            setIsDemo(true);
+            setDemoExpiresAt(stored?.expiresAt || null);
+            setDemoEmploymentId(stored?.employmentId || null);
+          } else {
+            setIsDemo(false);
+            setDemoExpiresAt(null);
+            setDemoEmploymentId(null);
+            writeDemoMeta(null);
+          }
+
+          setLoading(false);
           await loadProfile();
         } else {
           setUser(null);
           setIdToken(null);
           setProfile(null);
           setIsNewUser(false);
+          setIsDemo(false);
+          setDemoExpiresAt(null);
+          setDemoEmploymentId(null);
+          writeDemoMeta(null);
           setLoading(false);
         }
       });
@@ -129,15 +195,100 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const logout = async (): Promise<void> => {
     setError(null);
     try {
+      if (isDemo) {
+        await demoService.exitDemo();
+      }
       await authService.logout();
+      writeDemoMeta(null);
       setUser(null);
       setIdToken(null);
       setProfile(null);
       setIsNewUser(false);
+      setIsDemo(false);
+      setDemoExpiresAt(null);
+      setDemoEmploymentId(null);
     } catch (err: unknown) {
       const message = err instanceof Error ? err.message : 'Failed to sign out';
       setError(message);
       throw err;
+    }
+  };
+
+  const startDemo = async (): Promise<void> => {
+    setError(null);
+    setDemoLoading(true);
+    try {
+      const res = await demoService.startDemo();
+      writeDemoMeta({
+        isDemo: true,
+        expiresAt: res.expiresAt,
+        employmentId: res.employmentId,
+      });
+      setIsDemo(true);
+      setDemoExpiresAt(res.expiresAt);
+      setDemoEmploymentId(res.employmentId);
+      await authService.loginWithCustomToken(res.customToken);
+      setDemoRefreshNonce((n) => n + 1);
+    } catch (err: unknown) {
+      writeDemoMeta(null);
+      setIsDemo(false);
+      const message = err instanceof Error ? err.message : 'Failed to launch interactive demo';
+      setError(message);
+      throw err;
+    } finally {
+      setDemoLoading(false);
+    }
+  };
+
+  const restartDemo = async (): Promise<void> => {
+    setError(null);
+    setDemoLoading(true);
+    try {
+      const res = await demoService.restartDemo();
+      writeDemoMeta({
+        isDemo: true,
+        expiresAt: res.expiresAt,
+        employmentId: res.employmentId,
+      });
+      setDemoExpiresAt(res.expiresAt);
+      setDemoEmploymentId(res.employmentId);
+      await loadProfile();
+      setDemoRefreshNonce((n) => n + 1);
+    } catch (err: unknown) {
+      const message = err instanceof Error ? err.message : 'Failed to reset demo sandbox';
+      setError(message);
+      throw err;
+    } finally {
+      setDemoLoading(false);
+    }
+  };
+
+  const exitDemo = async (): Promise<void> => {
+    setError(null);
+    setDemoLoading(true);
+    try {
+      try {
+        sessionStorage.setItem('shramshield_exiting_demo', '1');
+      } catch {
+        // ignore
+      }
+      await demoService.exitDemo();
+      await authService.logout();
+      writeDemoMeta(null);
+      setUser(null);
+      setIdToken(null);
+      setProfile(null);
+      setIsNewUser(false);
+      setIsDemo(false);
+      setDemoExpiresAt(null);
+      setDemoEmploymentId(null);
+      window.location.hash = '#/landing';
+    } catch (err: unknown) {
+      const message = err instanceof Error ? err.message : 'Failed to exit demo session';
+      setError(message);
+      throw err;
+    } finally {
+      setDemoLoading(false);
     }
   };
 
@@ -185,15 +336,37 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       profileLoading,
       error,
       isNewUser,
+      isDemo,
+      demoLoading,
+      demoExpiresAt,
+      demoEmploymentId,
+      demoRefreshNonce,
       login,
       register,
       logout,
       resetPassword,
       refreshProfile,
       updateProfile,
+      startDemo,
+      restartDemo,
+      exitDemo,
       clearError,
     }),
-    [user, idToken, profile, loading, profileLoading, error, isNewUser, clearError]
+    [
+      user,
+      idToken,
+      profile,
+      loading,
+      profileLoading,
+      error,
+      isNewUser,
+      isDemo,
+      demoLoading,
+      demoExpiresAt,
+      demoEmploymentId,
+      demoRefreshNonce,
+      clearError,
+    ]
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

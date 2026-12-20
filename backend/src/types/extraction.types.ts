@@ -25,10 +25,18 @@ export interface ExtractedAgreement {
   occupation: FieldMeta<string>;
   workplaceName: FieldMeta<string>;
   workplaceLocation: FieldMeta<string>;
+  workplaceDistrict?: FieldMeta<string>;
+  workplaceState?: FieldMeta<string>;
   wageType: FieldMeta<'daily' | 'hourly' | 'piece_rate' | 'monthly'>;
   agreedRateRupees: FieldMeta<number>;
   agreedRatePaise: FieldMeta<number>;
+  standardHoursPerDay?: FieldMeta<number>;
+  overtimeRateRupees?: FieldMeta<number>;
+  overtimeRatePaise?: FieldMeta<number>;
+  overtimeMultiplier?: FieldMeta<number>;
+  pieceRateUnit?: FieldMeta<string>;
   startDate: FieldMeta<string>; // YYYY-MM-DD
+  endDate?: FieldMeta<string>; // YYYY-MM-DD
 }
 
 export interface ExtractedAttendance {

@@ -3,7 +3,6 @@ import { useAuth } from '../context/AuthContext';
 import { recordsService } from '../services/records.service';
 import type { RecordsSummaryResponse } from '../types/records.types';
 import {
-  Shield,
   User,
   MapPin,
   Briefcase,
@@ -13,7 +12,6 @@ import {
   Scale,
   CheckCircle2,
   Clock,
-  ExternalLink,
   Edit3,
   Calendar,
   IndianRupee,
@@ -23,6 +21,9 @@ import {
   FileSignature,
   AlertTriangle,
   Lock,
+  ArrowRight,
+  BarChart3,
+  Activity,
 } from 'lucide-react';
 
 interface DashboardViewProps {
@@ -30,599 +31,595 @@ interface DashboardViewProps {
 }
 
 export const DashboardView: React.FC<DashboardViewProps> = ({ onNavigate }) => {
-  const { user, profile, isNewUser, idToken } = useAuth();
+  const { profile, isNewUser, idToken, demoRefreshNonce, isDemo } = useAuth();
   const [summary, setSummary] = useState<RecordsSummaryResponse | null>(null);
   const [loadingSummary, setLoadingSummary] = useState<boolean>(true);
 
   useEffect(() => {
     if (idToken) {
+      setLoadingSummary(true);
       recordsService
-        .getSummary()
+        .getSummary(idToken)
         .then((data) => setSummary(data))
         .catch((err) => console.warn('Could not load records summary:', err))
         .finally(() => setLoadingSummary(false));
     }
-  }, [idToken]);
+  }, [idToken, demoRefreshNonce]);
 
   const languageMap: Record<string, string> = {
-    en: 'English (Official / Legal)',
+    en: 'English',
     hi: 'हिंदी (Hindi)',
     mr: 'मराठी (Marathi)',
   };
 
-  return (
-    <div className="max-w-7xl mx-auto px-4 py-8 sm:px-6 lg:px-8 space-y-8">
-      {/* Top Welcome Card */}
-      <div className="bg-white border border-slate-200 rounded-2xl p-6 sm:p-8 shadow-xs relative overflow-hidden">
-        <div className="absolute top-0 right-0 w-96 h-96 bg-gradient-to-bl from-amber-500/10 via-amber-200/5 to-transparent rounded-full -mr-20 -mt-20 pointer-events-none" />
+  const receivedRupees = summary?.totalWagesReceivedRupees ?? 0;
+  const pendingRupees = summary?.totalWagesPendingRupees ?? 0;
+  const totalTrackedRupees = receivedRupees + pendingRupees;
+  const receivedPct = totalTrackedRupees > 0 ? Math.round((receivedRupees / totalTrackedRupees) * 100) : 0;
+  const pendingPct = totalTrackedRupees > 0 ? 100 - receivedPct : 0;
 
-        <div className="flex flex-col md:flex-row md:items-center justify-between gap-6 relative z-10">
-          <div className="flex items-start sm:items-center gap-4">
-            <div className="w-16 h-16 rounded-2xl bg-amber-500 text-white flex items-center justify-center shrink-0 shadow-sm font-bold text-2xl">
-              {profile?.fullName ? profile.fullName.charAt(0).toUpperCase() : <User className="w-8 h-8" />}
+  const regHours = summary?.totalRegularHours ?? 0;
+  const otHours = summary?.totalOvertimeHours ?? 0;
+  const totalHours = regHours + otHours;
+  const regPct = totalHours > 0 ? Math.round((regHours / totalHours) * 100) : 0;
+  const otPct = totalHours > 0 ? 100 - regPct : 0;
+
+  const hasAnyRecords = Boolean(
+    summary &&
+      (summary.totalEmployments > 0 ||
+        summary.totalAttendanceDays > 0 ||
+        summary.recentPayments.length > 0 ||
+        (summary.totalEvidenceRecords ?? 0) > 0)
+  );
+
+  return (
+    <div className="max-w-7xl mx-auto px-4 py-6 sm:px-6 lg:px-8 space-y-6">
+      {/* Welcome Banner Card */}
+      <section className="bg-white border border-slate-200/80 rounded-2xl p-5 sm:p-7 shadow-2xs relative overflow-hidden">
+        <div className="absolute right-0 top-0 w-72 h-72 bg-gradient-to-bl from-indigo-100/60 via-blue-50/40 to-transparent rounded-full -mr-16 -mt-16 pointer-events-none" />
+        <div className="flex flex-col md:flex-row md:items-center justify-between gap-5 relative z-10">
+          <div className="flex items-start sm:items-center gap-4 min-w-0">
+            <div className="w-13 h-13 sm:w-15 sm:h-15 rounded-2xl bg-gradient-to-br from-blue-600 to-indigo-600 text-white flex items-center justify-center shrink-0 shadow-md shadow-indigo-500/20 font-bold text-xl sm:text-2xl">
+              {profile?.fullName ? profile.fullName.charAt(0).toUpperCase() : <User className="w-7 h-7" />}
             </div>
-            <div>
+            <div className="min-w-0">
               <div className="flex flex-wrap items-center gap-2">
-                <h1 className="text-2xl sm:text-3xl font-bold text-slate-900 tracking-tight">
-                  Namaste, {profile?.fullName || 'Worker Friend'}!
+                <h1 className="text-xl sm:text-2xl font-extrabold text-slate-900 tracking-tight break-words">
+                  Namaste, {profile?.fullName || 'Worker'}!
                 </h1>
-                <span className="px-2.5 py-0.5 bg-emerald-50 text-emerald-800 border border-emerald-200 rounded-full text-xs font-semibold flex items-center gap-1">
-                  <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600" />
-                  Active Session
+                <span
+                  className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-semibold whitespace-nowrap border ${
+                    isDemo
+                      ? 'bg-amber-50 text-amber-800 border-amber-200'
+                      : 'bg-indigo-50 text-indigo-700 border-indigo-200'
+                  }`}
+                >
+                  <CheckCircle2 className="w-3 h-3" />
+                  {isDemo ? 'Demo Session' : 'Signed In'}
                 </span>
               </div>
-              <p className="text-sm text-slate-500 mt-1 flex flex-wrap items-center gap-x-3 gap-y-1">
-                <span>{profile?.occupation || 'Informal Worker'}</span>
+              <div className="mt-2 flex flex-wrap items-center gap-2 text-xs text-slate-600">
+                <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-slate-50 border border-slate-200/80">
+                  <Briefcase className="w-3.5 h-3.5 text-indigo-500 shrink-0" />
+                  <span className="font-medium text-slate-800">{profile?.occupation || 'Informal Worker'}</span>
+                </span>
                 {profile?.district && profile?.state && (
-                  <>
-                    <span>•</span>
-                    <span className="flex items-center gap-1">
-                      <MapPin className="w-3.5 h-3.5 text-slate-400" />
+                  <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-slate-50 border border-slate-200/80">
+                    <MapPin className="w-3.5 h-3.5 text-indigo-500 shrink-0" />
+                    <span className="font-medium text-slate-800">
                       {profile.district}, {profile.state}
                     </span>
-                  </>
+                  </span>
                 )}
-              </p>
+                {profile?.preferredLanguage && (
+                  <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-slate-50 border border-slate-200/80">
+                    <Globe className="w-3.5 h-3.5 text-indigo-500 shrink-0" />
+                    <span className="font-medium text-slate-800">{languageMap[profile.preferredLanguage] || profile.preferredLanguage}</span>
+                  </span>
+                )}
+              </div>
             </div>
           </div>
 
-          <div className="flex items-center gap-3">
+          <div className="flex flex-wrap sm:flex-nowrap items-center gap-2 shrink-0">
             <button
+              type="button"
               onClick={() => onNavigate('profile')}
-              className="px-4 py-2 bg-slate-50 hover:bg-slate-100 text-slate-700 border border-slate-200 rounded-xl text-sm font-medium transition-colors flex items-center gap-2 shadow-xs"
+              className="flex-1 sm:flex-none px-3.5 py-2 bg-slate-50 hover:bg-slate-100 text-slate-700 border border-slate-200 rounded-xl text-xs font-semibold transition-colors inline-flex items-center justify-center gap-1.5 whitespace-nowrap"
             >
-              <Edit3 className="w-4 h-4 text-slate-500" />
+              <Edit3 className="w-3.5 h-3.5 text-slate-500 shrink-0" />
               <span>{isNewUser ? 'Complete Profile' : 'Edit Profile'}</span>
             </button>
             <button
-              onClick={() => onNavigate('diagnostics')}
-              className="px-4 py-2 bg-amber-50 hover:bg-amber-100 text-amber-900 border border-amber-200 rounded-xl text-sm font-medium transition-colors flex items-center gap-2 shadow-xs"
+              type="button"
+              onClick={() => onNavigate('voice-log')}
+              className="flex-1 sm:flex-none px-4 py-2 bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-700 hover:to-indigo-700 text-white rounded-xl text-xs font-semibold shadow-sm transition-all inline-flex items-center justify-center gap-1.5 whitespace-nowrap"
             >
-              <span>System Status</span>
-              <ExternalLink className="w-3.5 h-3.5 text-amber-700" />
+              <Mic className="w-3.5 h-3.5 shrink-0" />
+              <span>Log Work Today</span>
             </button>
           </div>
         </div>
 
-        {/* Incomplete profile callout */}
         {isNewUser && (
-          <div className="mt-6 p-4 bg-amber-50 border border-amber-200 rounded-xl flex items-center justify-between gap-4">
-            <div className="text-xs text-amber-900">
-              <span className="font-semibold">Profile Setup Incomplete:</span> Set your preferred language, jurisdiction, and trade to ensure automated statutory wage reconciliation.
+          <div className="mt-5 p-4 bg-indigo-50/80 border border-indigo-200 rounded-xl flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div className="text-xs text-indigo-900">
+              <span className="font-semibold">Complete your worker profile:</span> Set your preferred language, work location, and trade to personalize your records and grievance drafts.
             </div>
             <button
+              type="button"
               onClick={() => onNavigate('profile')}
-              className="px-3 py-1.5 bg-amber-600 hover:bg-amber-700 text-white rounded-lg text-xs font-semibold shrink-0"
+              className="px-3.5 py-1.5 bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg text-xs font-semibold shrink-0 whitespace-nowrap self-start sm:self-auto"
             >
               Complete Now
             </button>
           </div>
         )}
-      </div>
+      </section>
 
-      {/* Grid of Profile Details & Security Info */}
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-        {/* Worker Details Card */}
-        <div className="bg-white border border-slate-200 rounded-2xl p-6 shadow-xs space-y-4">
+      {/* 5 Live KPI Metric Cards */}
+      <section className="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-5 gap-3 sm:gap-4">
+        <button
+          type="button"
+          onClick={() => onNavigate('records')}
+          className="text-left bg-white border border-slate-200/80 hover:border-indigo-200 rounded-2xl p-4 sm:p-5 shadow-2xs hover:shadow-md transition-all"
+        >
+          <div className="flex items-center justify-between mb-2">
+            <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">
+              Active Contracts
+            </span>
+            <span className="w-7 h-7 rounded-lg bg-blue-50 text-blue-600 flex items-center justify-center shrink-0">
+              <Briefcase className="w-3.5 h-3.5" />
+            </span>
+          </div>
+          <div className="text-2xl font-extrabold text-slate-900">
+            {loadingSummary ? <span className="inline-block w-8 h-6 bg-slate-200 rounded animate-pulse" /> : summary?.activeEmployments ?? 0}
+          </div>
+          <p className="text-[11px] text-slate-500 mt-1 truncate">
+            {summary?.totalEmployments ?? 0} total agreements
+          </p>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => onNavigate('records')}
+          className="text-left bg-white border border-slate-200/80 hover:border-indigo-200 rounded-2xl p-4 sm:p-5 shadow-2xs hover:shadow-md transition-all"
+        >
+          <div className="flex items-center justify-between mb-2">
+            <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">
+              Days Logged
+            </span>
+            <span className="w-7 h-7 rounded-lg bg-indigo-50 text-indigo-600 flex items-center justify-center shrink-0">
+              <Calendar className="w-3.5 h-3.5" />
+            </span>
+          </div>
+          <div className="text-2xl font-extrabold text-slate-900">
+            {loadingSummary ? <span className="inline-block w-8 h-6 bg-slate-200 rounded animate-pulse" /> : summary?.totalAttendanceDays ?? 0}
+          </div>
+          <p className="text-[11px] text-slate-500 mt-1 truncate">
+            {totalHours.toFixed(1)} hrs ({otHours.toFixed(1)}h OT)
+          </p>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => onNavigate('wages')}
+          className="text-left bg-white border border-slate-200/80 hover:border-emerald-200 rounded-2xl p-4 sm:p-5 shadow-2xs hover:shadow-md transition-all"
+        >
+          <div className="flex items-center justify-between mb-2">
+            <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">
+              Wages Received
+            </span>
+            <span className="w-7 h-7 rounded-lg bg-emerald-50 text-emerald-600 flex items-center justify-center shrink-0">
+              <IndianRupee className="w-3.5 h-3.5" />
+            </span>
+          </div>
+          <div className="text-2xl font-extrabold text-emerald-700 truncate">
+            {loadingSummary ? (
+              <span className="inline-block w-16 h-6 bg-slate-200 rounded animate-pulse" />
+            ) : (
+              `₹${receivedRupees.toLocaleString('en-IN')}`
+            )}
+          </div>
+          <p className="text-[11px] text-slate-500 mt-1 truncate">Worker-confirmed receipts</p>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => onNavigate('wages')}
+          className="text-left bg-white border border-slate-200/80 hover:border-amber-200 rounded-2xl p-4 sm:p-5 shadow-2xs hover:shadow-md transition-all"
+        >
+          <div className="flex items-center justify-between mb-2">
+            <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">
+              Promised / Pending
+            </span>
+            <span className="w-7 h-7 rounded-lg bg-amber-50 text-amber-600 flex items-center justify-center shrink-0">
+              <Clock className="w-3.5 h-3.5" />
+            </span>
+          </div>
+          <div className="text-2xl font-extrabold text-amber-700 truncate">
+            {loadingSummary ? (
+              <span className="inline-block w-16 h-6 bg-slate-200 rounded animate-pulse" />
+            ) : (
+              `₹${pendingRupees.toLocaleString('en-IN')}`
+            )}
+          </div>
+          <p className="text-[11px] text-slate-500 mt-1 truncate">Not counted as received</p>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => onNavigate('evidence')}
+          className="col-span-2 md:col-span-1 text-left bg-white border border-slate-200/80 hover:border-blue-200 rounded-2xl p-4 sm:p-5 shadow-2xs hover:shadow-md transition-all"
+        >
+          <div className="flex items-center justify-between mb-2">
+            <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">
+              Evidence Vault
+            </span>
+            <span className="w-7 h-7 rounded-lg bg-sky-50 text-sky-600 flex items-center justify-center shrink-0">
+              <FolderCheck className="w-3.5 h-3.5" />
+            </span>
+          </div>
+          <div className="text-2xl font-extrabold text-indigo-700">
+            {loadingSummary ? (
+              <span className="inline-block w-8 h-6 bg-slate-200 rounded animate-pulse" />
+            ) : (
+              summary?.totalEvidenceRecords ?? 0
+            )}
+          </div>
+          <p className="text-[11px] text-slate-500 mt-1 truncate">Metadata &amp; SHA-256 hashes</p>
+        </button>
+      </section>
+
+      {/* Data-Backed Charts & Recent Activity (only shows bars when real data exists) */}
+      <section className="grid grid-cols-1 lg:grid-cols-12 gap-6">
+        {/* Left: Real Worker Breakdown Visuals */}
+        <div className="lg:col-span-5 bg-white border border-slate-200/80 rounded-2xl p-5 sm:p-6 shadow-2xs flex flex-col justify-between space-y-5">
           <div className="flex items-center justify-between border-b border-slate-100 pb-3">
-            <h2 className="text-sm font-bold text-slate-900 uppercase tracking-wider flex items-center gap-2">
-              <Briefcase className="w-4 h-4 text-amber-600" />
-              <span>Employment Info</span>
+            <h2 className="text-sm font-bold text-slate-900 flex items-center gap-2">
+              <BarChart3 className="w-4 h-4 text-indigo-600" />
+              <span>Confirmed Work &amp; Pay Breakdown</span>
             </h2>
             <button
-              onClick={() => onNavigate('profile')}
-              className="text-xs text-amber-700 hover:text-amber-800 font-medium"
+              type="button"
+              onClick={() => onNavigate('wages')}
+              className="text-xs font-semibold text-indigo-600 hover:text-indigo-800 whitespace-nowrap"
             >
-              Edit
+              Full Audit
             </button>
           </div>
 
-          <div className="space-y-3 text-sm">
-            <div>
-              <p className="text-xs text-slate-400">Trade / Sector</p>
-              <p className="font-medium text-slate-800 mt-0.5">{profile?.occupation || 'Not specified'}</p>
+          {loadingSummary ? (
+            <div className="space-y-4 py-4">
+              <div className="h-4 bg-slate-100 rounded animate-pulse w-2/3" />
+              <div className="h-3.5 bg-slate-100 rounded-full animate-pulse w-full" />
+              <div className="h-4 bg-slate-100 rounded animate-pulse w-1/2 mt-4" />
+              <div className="h-3.5 bg-slate-100 rounded-full animate-pulse w-full" />
             </div>
-            <div>
-              <p className="text-xs text-slate-400">Jurisdiction</p>
-              <p className="font-medium text-slate-800 mt-0.5">
-                {profile?.district ? `${profile.district}, ${profile.state}` : 'Not specified'}
-              </p>
+          ) : totalTrackedRupees === 0 && totalHours === 0 ? (
+            <div className="py-6 text-center space-y-3">
+              <div className="w-11 h-11 rounded-2xl bg-indigo-50 text-indigo-500 flex items-center justify-center mx-auto">
+                <Activity className="w-5 h-5" />
+              </div>
+              <div className="space-y-1">
+                <p className="text-sm font-semibold text-slate-800">No wage or hour data yet</p>
+                <p className="text-xs text-slate-500 max-w-xs mx-auto">
+                  Log your first day of work or payment to see live received vs pending breakdowns here.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => onNavigate('voice-log')}
+                className="px-4 py-2 bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200 rounded-xl text-xs font-semibold transition-colors"
+              >
+                Start Voice Log
+              </button>
             </div>
-            <div>
-              <p className="text-xs text-slate-400">Preferred Language</p>
-              <p className="font-medium text-slate-800 mt-0.5 flex items-center gap-1.5">
-                <Globe className="w-3.5 h-3.5 text-slate-400" />
-                <span>{profile ? languageMap[profile.preferredLanguage] || profile.preferredLanguage : 'Hindi'}</span>
-              </p>
+          ) : (
+            <div className="space-y-5">
+              {/* Payments Bar */}
+              <div className="space-y-2">
+                <div className="flex items-center justify-between text-xs">
+                  <span className="font-semibold text-slate-700">Recorded Payments Status</span>
+                  <span className="text-slate-500">₹{totalTrackedRupees.toLocaleString('en-IN')} total</span>
+                </div>
+                <div className="h-3 w-full bg-slate-100 rounded-full overflow-hidden flex">
+                  {receivedPct > 0 && (
+                    <div
+                      style={{ width: `${receivedPct}%` }}
+                      className="h-full bg-emerald-500 transition-all duration-500"
+                      title={`Received: ${receivedPct}%`}
+                    />
+                  )}
+                  {pendingPct > 0 && (
+                    <div
+                      style={{ width: `${pendingPct}%` }}
+                      className="h-full bg-amber-400 transition-all duration-500"
+                      title={`Pending/Promised: ${pendingPct}%`}
+                    />
+                  )}
+                </div>
+                <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-600">
+                  <span className="inline-flex items-center gap-1.5">
+                    <span className="w-2.5 h-2.5 rounded-full bg-emerald-500" />
+                    Received ({receivedPct}%)
+                  </span>
+                  <span className="inline-flex items-center gap-1.5">
+                    <span className="w-2.5 h-2.5 rounded-full bg-amber-400" />
+                    Pending / Promised ({pendingPct}%)
+                  </span>
+                </div>
+              </div>
+
+              {/* Hours Bar */}
+              <div className="space-y-2 pt-3 border-t border-slate-100">
+                <div className="flex items-center justify-between text-xs">
+                  <span className="font-semibold text-slate-700">Logged Work Hours Split</span>
+                  <span className="text-slate-500">{totalHours.toFixed(1)} hrs total</span>
+                </div>
+                <div className="h-3 w-full bg-slate-100 rounded-full overflow-hidden flex">
+                  {regPct > 0 && (
+                    <div
+                      style={{ width: `${regPct}%` }}
+                      className="h-full bg-indigo-600 transition-all duration-500"
+                      title={`Regular: ${regPct}%`}
+                    />
+                  )}
+                  {otPct > 0 && (
+                    <div
+                      style={{ width: `${otPct}%` }}
+                      className="h-full bg-sky-400 transition-all duration-500"
+                      title={`Overtime: ${otPct}%`}
+                    />
+                  )}
+                </div>
+                <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-600">
+                  <span className="inline-flex items-center gap-1.5">
+                    <span className="w-2.5 h-2.5 rounded-full bg-indigo-600" />
+                    Regular: {regHours.toFixed(1)}h
+                  </span>
+                  <span className="inline-flex items-center gap-1.5">
+                    <span className="w-2.5 h-2.5 rounded-full bg-sky-400" />
+                    Overtime: {otHours.toFixed(1)}h
+                  </span>
+                </div>
+              </div>
             </div>
-            {profile?.experienceYears !== undefined && (
-              <div>
-                <p className="text-xs text-slate-400">Experience</p>
-                <p className="font-medium text-slate-800 mt-0.5">{profile.experienceYears} Years</p>
+          )}
+
+          <p className="text-[11px] text-slate-400 pt-2 border-t border-slate-100 leading-relaxed">
+            Derived strictly from worker-confirmed Firestore logs. Statutory minimum-wage schedule auditing is deferred.
+          </p>
+        </div>
+
+        {/* Right: Recent Activity Feed */}
+        <div className="lg:col-span-7 bg-white border border-slate-200/80 rounded-2xl p-5 sm:p-6 shadow-2xs flex flex-col justify-between">
+          <div>
+            <div className="flex items-center justify-between border-b border-slate-100 pb-3 mb-4">
+              <h2 className="text-sm font-bold text-slate-900 flex items-center gap-2">
+                <Clock className="w-4 h-4 text-blue-600" />
+                <span>Recent Activity</span>
+              </h2>
+              <button
+                type="button"
+                onClick={() => onNavigate('records')}
+                className="text-xs font-semibold text-indigo-600 hover:text-indigo-800 whitespace-nowrap"
+              >
+                View All Records
+              </button>
+            </div>
+
+            {!hasAnyRecords ? (
+              <div className="py-8 text-center space-y-3">
+                <div className="w-11 h-11 rounded-2xl bg-slate-100 text-slate-400 flex items-center justify-center mx-auto">
+                  <Layers className="w-5 h-5" />
+                </div>
+                <div className="space-y-1">
+                  <p className="text-sm font-semibold text-slate-800">No recent work logs recorded</p>
+                  <p className="text-xs text-slate-500 max-w-sm mx-auto">
+                    Use Voice Logging or upload a wage slip in the Evidence Vault to start tracking your employment history.
+                  </p>
+                </div>
+                <div className="flex flex-wrap items-center justify-center gap-2 pt-1">
+                  <button
+                    type="button"
+                    onClick={() => onNavigate('voice-log')}
+                    className="px-3.5 py-2 bg-gradient-to-r from-blue-600 to-indigo-600 text-white rounded-xl text-xs font-semibold shadow-xs"
+                  >
+                    Record Voice Log
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => onNavigate('evidence')}
+                    className="px-3.5 py-2 bg-slate-50 hover:bg-slate-100 text-slate-700 border border-slate-200 rounded-xl text-xs font-semibold"
+                  >
+                    Upload Evidence
+                  </button>
+                </div>
+              </div>
+            ) : (
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                <div className="space-y-2">
+                  <h3 className="text-[11px] font-bold uppercase tracking-wider text-slate-500 flex items-center gap-1.5">
+                    <Calendar className="w-3.5 h-3.5 text-indigo-600" />
+                    Recent Attendance
+                  </h3>
+                  {summary?.recentAttendance.length === 0 ? (
+                    <p className="text-xs text-slate-400 py-3">No attendance entries yet.</p>
+                  ) : (
+                    summary?.recentAttendance.slice(0, 3).map((att) => (
+                      <div
+                        key={att.id}
+                        className="p-3 bg-slate-50 border border-slate-100 rounded-xl text-xs flex items-center justify-between gap-2"
+                      >
+                        <div className="min-w-0">
+                          <p className="font-semibold text-slate-800">{att.workDate}</p>
+                          <p className="text-slate-500 truncate">{att.contractorName || att.siteName || 'Work site'}</p>
+                        </div>
+                        <span className="font-bold text-indigo-700 bg-white px-2 py-0.5 rounded-lg border border-indigo-100 whitespace-nowrap shrink-0">
+                          {att.regularHours}h{att.overtimeHours > 0 ? ` +${att.overtimeHours}h OT` : ''}
+                        </span>
+                      </div>
+                    ))
+                  )}
+                </div>
+
+                <div className="space-y-2">
+                  <h3 className="text-[11px] font-bold uppercase tracking-wider text-slate-500 flex items-center gap-1.5">
+                    <IndianRupee className="w-3.5 h-3.5 text-emerald-600" />
+                    Recent Payments
+                  </h3>
+                  {summary?.recentPayments.length === 0 ? (
+                    <p className="text-xs text-slate-400 py-3">No payment entries yet.</p>
+                  ) : (
+                    summary?.recentPayments.slice(0, 3).map((pay) => {
+                      const isPending =
+                        pay.paymentStatus === 'pending' ||
+                        pay.paymentStatus === 'delayed' ||
+                        pay.paymentStatus === 'disputed' ||
+                        pay.paymentMode === 'unpaid';
+                      return (
+                        <div
+                          key={pay.id}
+                          className="p-3 bg-slate-50 border border-slate-100 rounded-xl text-xs flex items-center justify-between gap-2"
+                        >
+                          <div className="min-w-0">
+                            <p className="font-semibold text-slate-800">{pay.paymentDate}</p>
+                            <p className="text-slate-500 truncate">{pay.payerName || pay.paymentMode}</p>
+                          </div>
+                          <span
+                            className={`font-bold px-2 py-0.5 rounded-lg border whitespace-nowrap shrink-0 ${
+                              isPending
+                                ? 'bg-amber-50 text-amber-800 border-amber-200'
+                                : 'bg-emerald-50 text-emerald-800 border-emerald-200'
+                            }`}
+                          >
+                            ₹{((pay.amountPaidPaise || pay.amountDuePaise || 0) / 100).toLocaleString('en-IN')} ({pay.paymentStatus})
+                          </span>
+                        </div>
+                      );
+                    })
+                  )}
+                </div>
               </div>
             )}
           </div>
         </div>
+      </section>
 
-        {/* Security & Token Authentication Card */}
-        <div className="bg-white border border-slate-200 rounded-2xl p-6 shadow-xs space-y-4">
-          <div className="flex items-center justify-between border-b border-slate-100 pb-3">
-            <h2 className="text-sm font-bold text-slate-900 uppercase tracking-wider flex items-center gap-2">
-              <Shield className="w-4 h-4 text-emerald-600" />
-              <span>Security & Identity</span>
-            </h2>
-            <span className="px-2 py-0.5 bg-emerald-50 text-emerald-700 text-xs font-semibold rounded-full border border-emerald-200">
-              Verified
-            </span>
-          </div>
-
-          <div className="space-y-3 text-sm">
-            <div>
-              <p className="text-xs text-slate-400">Authenticated UID</p>
-              <p className="font-mono text-xs text-slate-800 mt-0.5 truncate bg-slate-50 p-2 rounded-lg border border-slate-200">
-                {user?.uid}
-              </p>
-            </div>
-            <div>
-              <p className="text-xs text-slate-400">Account Email</p>
-              <p className="font-medium text-slate-800 mt-0.5">{user?.email}</p>
-            </div>
-            <div>
-              <p className="text-xs text-slate-400">Authorization Model</p>
-              <p className="text-xs text-slate-600 mt-0.5">
-                Backend Firebase ID Token Middleware with zero parameter-spoofing and strict cross-worker isolation.
-              </p>
-            </div>
-          </div>
-        </div>
-
-        {/* Wage Shield Protection Status Card */}
-        <div className="bg-white border border-slate-200 rounded-2xl p-6 shadow-xs space-y-4">
-          <div className="flex items-center justify-between border-b border-slate-100 pb-3">
-            <h2 className="text-sm font-bold text-slate-900 uppercase tracking-wider flex items-center gap-2">
-              <Scale className="w-4 h-4 text-amber-600" />
-              <span>Statutory Wage Shield</span>
-            </h2>
-            <span className="px-2 py-0.5 bg-amber-50 text-amber-800 text-xs font-semibold rounded-full border border-amber-200">
-              Ready
-            </span>
-          </div>
-
-          <p className="text-xs text-slate-600 leading-relaxed">
-            Your profile coordinates statutory minimum wage benchmarks for{' '}
-            <span className="font-semibold text-slate-900">{profile?.state || 'your state'}</span> under the Code on Wages, 2019.
-          </p>
-
-          <div className="p-3 bg-slate-50 rounded-xl border border-slate-100 space-y-1.5 text-xs">
-            <div className="flex items-center justify-between text-slate-700">
-              <span>Recorded Work Logs</span>
-              <span className="font-semibold text-slate-900">
-                {summary ? `${summary.totalAttendanceDays} days (${summary.totalHoursWorked.toFixed(1)}h)` : '0 entries'}
-              </span>
-            </div>
-            <div className="flex items-center justify-between text-slate-700">
-              <span>Evidence Records</span>
-              <span className="font-semibold text-slate-900">
-                {summary ? `${summary.totalEvidenceRecords ?? 0} files confirmed` : '0 files'}
-              </span>
-            </div>
-            <div className="flex items-center justify-between text-slate-700">
-              <span>Discrepancy Alerts</span>
-              <button
-                onClick={() => onNavigate('wages')}
-                className="font-semibold text-rose-600 hover:text-rose-700 hover:underline cursor-pointer flex items-center gap-1"
-              >
-                <span>Audit & Protect Wages</span>
-              </button>
-            </div>
-          </div>
-        </div>
-      </div>
-
-      {/* Live Firestore Work & Wage Summary Section (Phase 3.3) */}
-      <div className="bg-white border border-slate-200 rounded-2xl p-6 shadow-xs space-y-6">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-slate-100 pb-4">
+      {/* Quick Action Suite */}
+      <section className="space-y-4">
+        <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-1">
           <div>
-            <div className="flex items-center gap-2">
-              <h2 className="text-lg font-bold text-slate-900 tracking-tight">Worker Employment & Wage Overview</h2>
-              <span className="px-2 py-0.5 bg-emerald-100 text-emerald-800 text-[11px] font-semibold rounded-full border border-emerald-200">
-                Phase 3.3 Live
-              </span>
-            </div>
-            <p className="text-xs text-slate-500">
-              Real-time Firestore aggregated logs from your voice-logged attendance and wage payments.
-            </p>
-          </div>
-          <div className="flex flex-wrap items-center gap-2">
-            <button
-              onClick={() => onNavigate('grievance')}
-              className="px-3.5 py-1.5 text-xs font-semibold text-purple-900 bg-purple-100 hover:bg-purple-200 border border-purple-300 rounded-lg flex items-center gap-1.5 transition-colors cursor-pointer shadow-xs"
-            >
-              <FileSignature className="w-3.5 h-3.5 text-purple-700" />
-              <span>Draft Grievance</span>
-            </button>
-            <button
-              onClick={() => onNavigate('assistant')}
-              className="px-3.5 py-1.5 text-xs font-semibold text-amber-900 bg-amber-100 hover:bg-amber-200 border border-amber-300 rounded-lg flex items-center gap-1.5 transition-colors cursor-pointer shadow-xs"
-            >
-              <Scale className="w-3.5 h-3.5 text-amber-700" />
-              <span>Ask Legal Assistant</span>
-            </button>
-            <button
-              onClick={() => onNavigate('wages')}
-              className="px-3.5 py-1.5 text-xs font-bold text-white bg-rose-600 hover:bg-rose-700 rounded-lg flex items-center gap-1.5 transition-colors shadow-xs cursor-pointer"
-            >
-              <ShieldAlert className="w-3.5 h-3.5" />
-              <span>Wage Audit</span>
-            </button>
-            <button
-              onClick={() => onNavigate('evidence')}
-              className="px-3.5 py-1.5 text-xs font-semibold text-blue-800 bg-blue-50 hover:bg-blue-100 border border-blue-200 rounded-lg flex items-center gap-1.5 transition-colors"
-            >
-              <FileText className="w-3.5 h-3.5" />
-              <span>Upload Evidence</span>
-            </button>
-            <button
-              onClick={() => onNavigate('records')}
-              className="px-3.5 py-1.5 text-xs font-semibold text-amber-800 bg-amber-50 hover:bg-amber-100 border border-amber-200 rounded-lg flex items-center gap-1.5 transition-colors"
-            >
-              <Layers className="w-3.5 h-3.5" />
-              <span>Manage Records</span>
-            </button>
-            <button
-              onClick={() => onNavigate('voice-log')}
-              className="px-3.5 py-1.5 text-xs font-bold text-white bg-emerald-600 hover:bg-emerald-700 rounded-lg flex items-center gap-1.5 transition-colors shadow-xs"
-            >
-              <Mic className="w-3.5 h-3.5" />
-              <span>Log Today</span>
-            </button>
+            <h2 className="text-lg font-bold text-slate-900 tracking-tight">Quick Actions &amp; Tools</h2>
+            <p className="text-xs text-slate-500">Jump straight into any ShramShield AI protection module</p>
           </div>
         </div>
 
-        {/* 5 Summary Metric Cards */}
-        <div className="grid grid-cols-2 lg:grid-cols-5 gap-4">
-          <div className="bg-slate-50/70 border border-slate-200 rounded-xl p-4">
-            <div className="flex items-center gap-2 text-slate-500 text-xs font-semibold uppercase tracking-wider mb-1">
-              <Briefcase className="w-3.5 h-3.5 text-amber-600" />
-              <span>Active Contracts</span>
-            </div>
-            <div className="text-2xl font-bold text-slate-900">
-              {loadingSummary ? '...' : summary?.activeEmployments ?? 0}
-            </div>
-            <div className="text-[11px] text-slate-500 mt-0.5">
-              {summary?.totalEmployments ?? 0} total employer agreements
-            </div>
-          </div>
-
-          <div className="bg-slate-50/70 border border-slate-200 rounded-xl p-4">
-            <div className="flex items-center gap-2 text-slate-500 text-xs font-semibold uppercase tracking-wider mb-1">
-              <Calendar className="w-3.5 h-3.5 text-emerald-600" />
-              <span>Days Logged</span>
-            </div>
-            <div className="text-2xl font-bold text-slate-900">
-              {loadingSummary ? '...' : summary?.totalAttendanceDays ?? 0}
-            </div>
-            <div className="text-[11px] text-slate-500 mt-0.5">
-              {(summary?.totalHoursWorked ?? 0).toFixed(1)} hrs total ({(summary?.totalOvertimeHours ?? 0).toFixed(1)}h OT)
-            </div>
-          </div>
-
-          <div className="bg-slate-50/70 border border-slate-200 rounded-xl p-4">
-            <div className="flex items-center gap-2 text-slate-500 text-xs font-semibold uppercase tracking-wider mb-1">
-              <IndianRupee className="w-3.5 h-3.5 text-purple-600" />
-              <span>Wages Received</span>
-            </div>
-            <div className="text-2xl font-bold text-emerald-700">
-              ₹{loadingSummary ? '...' : (summary?.totalWagesReceivedRupees ?? 0).toLocaleString('en-IN')}
-            </div>
-            <div className="text-[11px] text-slate-500 mt-0.5">
-              Cash, UPI & bank received
-            </div>
-          </div>
-
-          <div className="bg-slate-50/70 border border-slate-200 rounded-xl p-4">
-            <div className="flex items-center gap-2 text-slate-500 text-xs font-semibold uppercase tracking-wider mb-1">
-              <Clock className="w-3.5 h-3.5 text-amber-600" />
-              <span>Wages Pending</span>
-            </div>
-            <div className="text-2xl font-bold text-amber-700">
-              ₹{loadingSummary ? '...' : (summary?.totalWagesPendingRupees ?? 0).toLocaleString('en-IN')}
-            </div>
-            <div className="text-[11px] text-slate-500 mt-0.5">
-              Pending claim / promised wage
-            </div>
-          </div>
-
-          <div
-            onClick={() => onNavigate('evidence')}
-            className="bg-slate-50/70 border border-slate-200 rounded-xl p-4 hover:bg-blue-50/40 hover:border-blue-200 cursor-pointer transition-all col-span-2 lg:col-span-1"
-          >
-            <div className="flex items-center gap-2 text-slate-500 text-xs font-semibold uppercase tracking-wider mb-1">
-              <FolderCheck className="w-3.5 h-3.5 text-blue-600" />
-              <span>Evidence Vault</span>
-            </div>
-            <div className="text-2xl font-bold text-blue-900">
-              {loadingSummary ? '...' : summary?.totalEvidenceRecords ?? 0}
-            </div>
-            <div className="text-[11px] text-slate-500 mt-0.5">
-              Confirmed documents & chats
-            </div>
-          </div>
+        <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-4">
+          {[
+            {
+              id: 'voice-log',
+              icon: Mic,
+              color: 'bg-blue-50 text-blue-600',
+              title: 'Voice-First Work Log',
+              desc: 'Speak daily hours, wage terms, and payments in English, हिंदी, or मराठी.',
+              action: 'Record Log',
+            },
+            {
+              id: 'records',
+              icon: Layers,
+              color: 'bg-slate-100 text-slate-700',
+              title: 'Employment Records',
+              desc: 'Review, filter, edit, or delete agreements, attendance, and payment entries.',
+              action: 'Manage Records',
+            },
+            {
+              id: 'evidence',
+              icon: FileText,
+              color: 'bg-indigo-50 text-indigo-600',
+              title: 'Evidence Vault',
+              desc: 'Upload wage slips or screenshots for in-memory extraction & SHA-256 linking.',
+              action: 'Open Vault',
+            },
+            {
+              id: 'wages',
+              icon: ShieldAlert,
+              color: 'bg-emerald-50 text-emerald-600',
+              title: 'Wage Protection',
+              desc: 'Run deterministic integer-paise reconciliation & multilingual shortfall alerts.',
+              action: 'Run Audit',
+            },
+            {
+              id: 'assistant',
+              icon: Scale,
+              color: 'bg-sky-50 text-sky-600',
+              title: 'Labour Rights Assistant',
+              desc: 'Ask questions backed by official Indian statutory sources & citations.',
+              action: 'Open Chat',
+            },
+            {
+              id: 'grievance',
+              icon: FileSignature,
+              color: 'bg-violet-50 text-violet-600',
+              title: 'Grievance Assistance',
+              desc: 'Generate worker-reviewed draft petitions & Unicode PDFs in EN/HI/MR.',
+              action: 'Draft Petition',
+            },
+          ].map((tool) => {
+            const Icon = tool.icon;
+            return (
+              <button
+                key={tool.id}
+                type="button"
+                onClick={() => onNavigate(tool.id)}
+                className="text-left bg-white border border-slate-200/80 hover:border-indigo-300 rounded-2xl p-5 shadow-2xs hover:shadow-md transition-all flex flex-col justify-between gap-4 group"
+              >
+                <div className="space-y-3">
+                  <div className={`w-10 h-10 rounded-xl ${tool.color} flex items-center justify-center group-hover:scale-105 transition-transform`}>
+                    <Icon className="w-5 h-5" />
+                  </div>
+                  <div>
+                    <h3 className="text-sm font-bold text-slate-900 group-hover:text-indigo-700 transition-colors">
+                      {tool.title}
+                    </h3>
+                    <p className="text-xs text-slate-500 mt-1 leading-relaxed">{tool.desc}</p>
+                  </div>
+                </div>
+                <div className="flex items-center gap-1 text-xs font-semibold text-indigo-600">
+                  <span>{tool.action}</span>
+                  <ArrowRight className="w-3.5 h-3.5 transition-transform group-hover:translate-x-0.5" />
+                </div>
+              </button>
+            );
+          })}
         </div>
+      </section>
 
-        {/* Recent Activity Quick Feed */}
-        {summary && (summary.recentAttendance.length > 0 || summary.recentPayments.length > 0) && (
-          <div className="border-t border-slate-100 pt-4 grid grid-cols-1 md:grid-cols-2 gap-4">
-            {/* Recent Attendance */}
-            <div>
-              <h3 className="text-xs font-bold text-slate-700 uppercase tracking-wider mb-2 flex items-center gap-1.5">
-                <Calendar className="w-3.5 h-3.5 text-emerald-600" />
-                <span>Recent Attendance Logs</span>
-              </h3>
-              <div className="space-y-1.5">
-                {summary.recentAttendance.slice(0, 3).map((att) => (
-                  <div key={att.id} className="p-2.5 bg-slate-50 rounded-lg text-xs flex items-center justify-between">
-                    <div>
-                      <span className="font-semibold text-slate-800">{att.workDate}</span>
-                      <span className="text-slate-400 mx-1.5">•</span>
-                      <span className="text-slate-600">{att.contractorName || 'Contractor'}</span>
-                    </div>
-                    <span className="font-bold text-slate-900 bg-white px-2 py-0.5 rounded border border-slate-200">
-                      {att.regularHours}h {att.overtimeHours > 0 ? `+${att.overtimeHours}h OT` : ''}
-                    </span>
-                  </div>
-                ))}
-              </div>
-            </div>
-
-            {/* Recent Payments */}
-            <div>
-              <h3 className="text-xs font-bold text-slate-700 uppercase tracking-wider mb-2 flex items-center gap-1.5">
-                <IndianRupee className="w-3.5 h-3.5 text-purple-600" />
-                <span>Recent Wage Payments</span>
-              </h3>
-              <div className="space-y-1.5">
-                {summary.recentPayments.slice(0, 3).map((pay) => (
-                  <div key={pay.id} className="p-2.5 bg-slate-50 rounded-lg text-xs flex items-center justify-between">
-                    <div>
-                      <span className="font-semibold text-slate-800">{pay.paymentDate}</span>
-                      <span className="text-slate-400 mx-1.5">•</span>
-                      <span className="text-slate-600">{pay.payerName || 'Payer'}</span>
-                    </div>
-                    <span className={`font-bold px-2 py-0.5 rounded border ${pay.paymentStatus === 'pending' ? 'bg-amber-50 text-amber-800 border-amber-200' : 'bg-emerald-50 text-emerald-800 border-emerald-200'}`}>
-                      ₹{(pay.amountPaidPaise / 100).toLocaleString('en-IN')} ({pay.paymentStatus})
-                    </span>
-                  </div>
-                ))}
-              </div>
-            </div>
-          </div>
-        )}
-      </div>
-
-      {/* All Core Wage Protection Modules (Stages 1-8 Active) */}
-      <div className="space-y-4">
-        <div>
-          <div className="flex items-center gap-2">
-            <h2 className="text-lg font-bold text-slate-900 tracking-tight">Unified Wage Protection Suite</h2>
-            <span className="px-2.5 py-0.5 bg-amber-100 text-amber-900 text-[11px] font-semibold rounded-full border border-amber-300">
-              Stages 1–8 Active
+      {/* Disclosures */}
+      <section className="bg-slate-50 border border-slate-200/80 rounded-2xl p-5 space-y-3">
+        <div className="flex items-center gap-2 text-xs font-bold text-slate-800">
+          <AlertTriangle className="w-4 h-4 text-indigo-600 shrink-0" />
+          <span>Data Integrity &amp; Privacy Notice</span>
+        </div>
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-3 text-[11px] text-slate-600 leading-relaxed">
+          <p>
+            <strong className="text-slate-800">Draft Petitions:</strong> AI-generated grievance letters are worker-reviewed drafts and are never submitted automatically to any employer or authority.
+          </p>
+          <p>
+            <strong className="text-slate-800">Calculation Assumptions:</strong> Wage reconciliations strictly use confirmed employment terms, agreed overtime rates, deductions, and actual received payments.
+          </p>
+          <p>
+            <strong className="text-slate-800">Verification Status:</strong> Self-reported logs reflect worker confirmation and are distinct from independently verified documentary proof.
+          </p>
+          <p className="flex items-start gap-1.5">
+            <Lock className="w-3 h-3 text-indigo-600 shrink-0 mt-0.5" />
+            <span>
+              <strong className="text-slate-800">No Binary File Retention:</strong> Original evidence files are processed in memory and discarded immediately. Only metadata and SHA-256 hashes are retained.
             </span>
-          </div>
-          <p className="text-xs text-slate-500 mt-0.5">
-            End-to-end voice capture, multimodal evidence extraction, statutory wage audits, and formal legal redressal.
           </p>
         </div>
-
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
-          {/* Module 1: Voice Log */}
-          <div className="bg-white border border-slate-200 rounded-2xl p-6 shadow-2xs hover:shadow-md transition-all flex flex-col justify-between">
-            <div className="space-y-3">
-              <div className="w-11 h-11 rounded-xl bg-emerald-50 text-emerald-700 flex items-center justify-center">
-                <Mic className="w-5 h-5" />
-              </div>
-              <div>
-                <div className="flex items-center gap-2">
-                  <h3 className="text-base font-bold text-slate-900">Voice-First Work Log</h3>
-                  <span className="px-2 py-0.5 bg-emerald-50 text-emerald-800 text-[10px] font-bold rounded-full border border-emerald-200">Active</span>
-                </div>
-                <p className="text-xs text-slate-500 leading-relaxed mt-1">
-                  Speak daily work hours, wage agreements, and contractor names in Hindi, Marathi, or English with Gemini multimodal transcription.
-                </p>
-              </div>
-            </div>
-            <button
-              onClick={() => onNavigate('voice-log')}
-              className="mt-4 w-full py-2 px-3 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors shadow-2xs cursor-pointer"
-            >
-              <Mic className="w-3.5 h-3.5" />
-              <span>Record Voice Log</span>
-            </button>
-          </div>
-
-          {/* Module 2: Evidence Vault */}
-          <div className="bg-white border border-slate-200 rounded-2xl p-6 shadow-2xs hover:shadow-md transition-all flex flex-col justify-between">
-            <div className="space-y-3">
-              <div className="w-11 h-11 rounded-xl bg-blue-50 text-blue-700 flex items-center justify-center">
-                <FileText className="w-5 h-5" />
-              </div>
-              <div>
-                <div className="flex items-center gap-2">
-                  <h3 className="text-base font-bold text-slate-900">Evidence Vault</h3>
-                  <span className="px-2 py-0.5 bg-blue-50 text-blue-800 text-[10px] font-bold rounded-full border border-blue-200">Active</span>
-                </div>
-                <p className="text-xs text-slate-500 leading-relaxed mt-1">
-                  Upload wage slips, attendance muster rolls, or WhatsApp chats. Gemini AI extracts fields and records SHA-256 cryptographic hashes.
-                </p>
-              </div>
-            </div>
-            <button
-              onClick={() => onNavigate('evidence')}
-              className="mt-4 w-full py-2 px-3 bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors shadow-2xs cursor-pointer"
-            >
-              <FolderCheck className="w-3.5 h-3.5" />
-              <span>Open Evidence Vault</span>
-            </button>
-          </div>
-
-          {/* Module 3: Wage Protection & Audit */}
-          <div className="bg-white border border-slate-200 rounded-2xl p-6 shadow-2xs hover:shadow-md transition-all flex flex-col justify-between">
-            <div className="space-y-3">
-              <div className="w-11 h-11 rounded-xl bg-rose-50 text-rose-700 flex items-center justify-center">
-                <ShieldAlert className="w-5 h-5" />
-              </div>
-              <div>
-                <div className="flex items-center gap-2">
-                  <h3 className="text-base font-bold text-slate-900">Wage Protection Engine</h3>
-                  <span className="px-2 py-0.5 bg-rose-50 text-rose-800 text-[10px] font-bold rounded-full border border-rose-200">Active</span>
-                </div>
-                <p className="text-xs text-slate-500 leading-relaxed mt-1">
-                  Deterministic integer-paise calculations reconcile expected vs received wages, enforcing statutory 2x overtime rates under Code on Wages.
-                </p>
-              </div>
-            </div>
-            <button
-              onClick={() => onNavigate('wages')}
-              className="mt-4 w-full py-2 px-3 bg-rose-600 hover:bg-rose-700 text-white rounded-xl text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors shadow-2xs cursor-pointer"
-            >
-              <ShieldAlert className="w-3.5 h-3.5" />
-              <span>Audit Wage Shortfalls</span>
-            </button>
-          </div>
-
-          {/* Module 4: Labour Rights Assistant */}
-          <div className="bg-white border border-slate-200 rounded-2xl p-6 shadow-2xs hover:shadow-md transition-all flex flex-col justify-between">
-            <div className="space-y-3">
-              <div className="w-11 h-11 rounded-xl bg-amber-50 text-amber-700 flex items-center justify-center">
-                <Scale className="w-5 h-5" />
-              </div>
-              <div>
-                <div className="flex items-center gap-2">
-                  <h3 className="text-base font-bold text-slate-900">Labour Rights Assistant</h3>
-                  <span className="px-2 py-0.5 bg-amber-50 text-amber-800 text-[10px] font-bold rounded-full border border-amber-200">Active</span>
-                </div>
-                <p className="text-xs text-slate-500 leading-relaxed mt-1">
-                  Grounded legal information assistant powered by Gemini RAG and verified Indian statutory gazettes with clickable citations.
-                </p>
-              </div>
-            </div>
-            <button
-              onClick={() => onNavigate('assistant')}
-              className="mt-4 w-full py-2 px-3 bg-amber-600 hover:bg-amber-700 text-white rounded-xl text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors shadow-2xs cursor-pointer"
-            >
-              <Scale className="w-3.5 h-3.5" />
-              <span>Ask Legal Assistant</span>
-            </button>
-          </div>
-
-          {/* Module 5: Grievance Drafter */}
-          <div className="bg-white border border-slate-200 rounded-2xl p-6 shadow-2xs hover:shadow-md transition-all flex flex-col justify-between">
-            <div className="space-y-3">
-              <div className="w-11 h-11 rounded-xl bg-purple-50 text-purple-700 flex items-center justify-center">
-                <FileSignature className="w-5 h-5" />
-              </div>
-              <div>
-                <div className="flex items-center gap-2">
-                  <h3 className="text-base font-bold text-slate-900">Grievance Assistance</h3>
-                  <span className="px-2 py-0.5 bg-purple-50 text-purple-800 text-[10px] font-bold rounded-full border border-purple-200">Active</span>
-                </div>
-                <p className="text-xs text-slate-500 leading-relaxed mt-1">
-                  Generate structured grievance petitions in English, Hindi, or Marathi with Devanagari Unicode PDF downloads for Labour Commissioners & DLSA.
-                </p>
-              </div>
-            </div>
-            <button
-              onClick={() => onNavigate('grievance')}
-              className="mt-4 w-full py-2 px-3 bg-purple-600 hover:bg-purple-700 text-white rounded-xl text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors shadow-2xs cursor-pointer"
-            >
-              <FileSignature className="w-3.5 h-3.5" />
-              <span>Draft Grievance Petition</span>
-            </button>
-          </div>
-
-          {/* Module 6: Employment Records */}
-          <div className="bg-white border border-slate-200 rounded-2xl p-6 shadow-2xs hover:shadow-md transition-all flex flex-col justify-between">
-            <div className="space-y-3">
-              <div className="w-11 h-11 rounded-xl bg-slate-100 text-slate-700 flex items-center justify-center">
-                <Layers className="w-5 h-5" />
-              </div>
-              <div>
-                <div className="flex items-center gap-2">
-                  <h3 className="text-base font-bold text-slate-900">Employment Hub</h3>
-                  <span className="px-2 py-0.5 bg-slate-100 text-slate-800 text-[10px] font-bold rounded-full border border-slate-200">Active</span>
-                </div>
-                <p className="text-xs text-slate-500 leading-relaxed mt-1">
-                  Manage worker-owned employment agreements, daily muster attendance logs, payments, and employer balances with full edit & delete controls.
-                </p>
-              </div>
-            </div>
-            <button
-              onClick={() => onNavigate('records')}
-              className="mt-4 w-full py-2 px-3 bg-slate-800 hover:bg-slate-900 text-white rounded-xl text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors shadow-2xs cursor-pointer"
-            >
-              <Layers className="w-3.5 h-3.5" />
-              <span>Manage Records</span>
-            </button>
-          </div>
-        </div>
-      </div>
-
-      {/* Statutory Disclaimers & Data Integrity Notice */}
-      <div className="bg-slate-50 border border-slate-200 rounded-2xl p-6 space-y-3 text-xs text-slate-600">
-        <div className="flex items-center gap-2 font-bold text-slate-900">
-          <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0" />
-          <span>Statutory Disclaimers & Worker Data Privacy Notice</span>
-        </div>
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-[11px] leading-relaxed">
-          <div className="space-y-1">
-            <span className="font-semibold text-slate-800">Draft Petitions & Conciliation:</span>
-            <p>
-              Generated grievance letters are preliminary drafts requiring worker confirmation and signature prior to filing. ShramShield AI is not a law firm; consult DLSA or trade union representatives for legal representation.
-            </p>
-          </div>
-          <div className="space-y-1">
-            <span className="font-semibold text-slate-800">Deterministic Wage Estimates:</span>
-            <p>
-              Calculated wage shortfalls and overtime amounts are deterministic estimates based on worker-confirmed inputs and statutory minimums under the Code on Wages, 2019.
-            </p>
-          </div>
-          <div className="space-y-1">
-            <span className="font-semibold text-slate-800">Worker-Confirmed vs Verified Evidence:</span>
-            <p>
-              Self-reported voice logs reflect worker confirmation and are distinctly categorized from third-party documentary proof such as bank statements or official contractor muster rolls.
-            </p>
-          </div>
-          <div className="space-y-1">
-            <span className="font-semibold text-slate-800">Zero Permanent Evidence File Storage:</span>
-            <p className="flex items-center gap-1.5">
-              <Lock className="w-3 h-3 text-blue-600 shrink-0" />
-              <span>
-                Original evidence files (images/PDFs) are securely analyzed in memory and immediately discarded. Only structured field extractions and cryptographic SHA-256 hashes are preserved.
-              </span>
-            </p>
-          </div>
-        </div>
-      </div>
+      </section>
     </div>
   );
 };

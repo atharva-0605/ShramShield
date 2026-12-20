@@ -29,7 +29,7 @@ interface WageProtectionViewProps {
 }
 
 export const WageProtectionView: React.FC<WageProtectionViewProps> = ({ onNavigate }) => {
-  const { idToken, profile } = useAuth();
+  const { idToken, profile, demoRefreshNonce } = useAuth();
 
   // State
   const [employments, setEmployments] = useState<EmploymentRecord[]>([]);
@@ -58,12 +58,16 @@ export const WageProtectionView: React.FC<WageProtectionViewProps> = ({ onNaviga
   useEffect(() => {
     if (idToken) {
       recordsService
-        .getEmployments()
+        .getEmployments(50, idToken)
         .then((res) => {
           const list = res?.items || [];
           setEmployments(list);
           if (list.length > 0) {
             setSelectedEmploymentId(list[0].id);
+          } else {
+            setSelectedEmploymentId('');
+            setCalculationResult(null);
+            setDiscrepancies([]);
           }
         })
         .catch((err) => {
@@ -72,7 +76,7 @@ export const WageProtectionView: React.FC<WageProtectionViewProps> = ({ onNaviga
         })
         .finally(() => setLoading(false));
     }
-  }, [idToken]);
+  }, [idToken, demoRefreshNonce]);
 
   // Automatically calculate when selected employment changes
   useEffect(() => {
@@ -127,30 +131,29 @@ export const WageProtectionView: React.FC<WageProtectionViewProps> = ({ onNaviga
   return (
     <div className="max-w-7xl mx-auto px-4 py-8 sm:px-6 lg:px-8 space-y-8">
       {/* Page Header */}
-      <div className="bg-white border border-slate-200 rounded-2xl p-6 sm:p-8 shadow-xs relative overflow-hidden">
-        <div className="flex flex-col md:flex-row md:items-center justify-between gap-6">
-          <div className="space-y-2">
-            <div className="flex items-center gap-2">
-              <div className="w-10 h-10 rounded-xl bg-amber-500 text-white flex items-center justify-center font-bold shadow-xs">
+      <div className="bg-white border border-slate-200/80 rounded-2xl p-5 sm:p-7 shadow-2xs relative overflow-hidden">
+        <div className="flex flex-col md:flex-row md:items-center justify-between gap-5">
+          <div className="space-y-2 min-w-0">
+            <div className="flex flex-col sm:flex-row sm:items-center gap-3">
+              <div className="w-11 h-11 rounded-2xl bg-gradient-to-br from-blue-600 to-indigo-600 text-white flex items-center justify-center shadow-sm shrink-0">
                 <ShieldAlert className="w-6 h-6" />
               </div>
-              <div>
-                <div className="flex items-center gap-2">
-                  <h1 className="text-2xl font-bold text-slate-900 tracking-tight">
-                    Wage Protection & Discrepancy Audit
+              <div className="min-w-0">
+                <div className="flex flex-wrap items-center gap-2">
+                  <h1 className="text-xl sm:text-2xl font-extrabold text-slate-900 tracking-tight">
+                    Wage Protection &amp; Discrepancy Audit
                   </h1>
-                  <span className="px-2.5 py-0.5 text-xs font-semibold bg-emerald-50 text-emerald-800 border border-emerald-200 rounded-full">
+                  <span className="px-2.5 py-0.5 text-[11px] font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200 rounded-full whitespace-nowrap">
                     Deterministic Math
                   </span>
                 </div>
-                <p className="text-xs text-slate-500">
-                  Integer paise precision • Zero LLM hallucination • Multilingual AI Explanations
+                <p className="text-xs text-slate-500 mt-0.5">
+                  Integer paise precision • Zero LLM arithmetic • Multilingual AI explanations
                 </p>
               </div>
             </div>
-            <p className="text-sm text-slate-600 max-w-3xl">
-              Audits your confirmed attendance, completed work units, and payment logs to uncover unpaid wages,
-              uncompensated overtime, or unconfirmed promised earnings.
+            <p className="text-xs sm:text-sm text-slate-600 max-w-3xl leading-relaxed">
+              Reconciles confirmed attendance, completed work units, and received payments against your agreed terms. Statutory minimum-wage schedule auditing is deferred.
             </p>
           </div>
 
@@ -270,7 +273,7 @@ export const WageProtectionView: React.FC<WageProtectionViewProps> = ({ onNaviga
           <button
             onClick={() => handleAuditWages()}
             disabled={calculating || !selectedEmploymentId}
-            className="px-4 py-2 bg-amber-600 hover:bg-amber-700 text-white rounded-xl text-sm font-semibold flex items-center gap-2 shadow-xs transition-colors disabled:opacity-50 cursor-pointer"
+            className="px-4 py-2 bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-700 hover:to-indigo-700 text-white rounded-xl text-sm font-semibold flex items-center gap-2 shadow-xs transition-colors disabled:opacity-50 cursor-pointer"
           >
             <RefreshCw className={`w-4 h-4 ${calculating ? 'animate-spin' : ''}`} />
             <span>{calculating ? 'Auditing Wages...' : 'Recalculate & Audit'}</span>
@@ -290,19 +293,36 @@ export const WageProtectionView: React.FC<WageProtectionViewProps> = ({ onNaviga
       )}
 
       {/* Main Results Section */}
-      {calculationResult && (
+      {calculationResult && (() => {
+        const expectedPaise = calculationResult.breakdown.expectedNetWagesPaise;
+        const receivedPaise = calculationResult.breakdown.actualPaymentsPaise;
+        const shortfallPaise = calculationResult.breakdown.outstandingBalancePaise;
+        const hasWorkedData =
+          calculationResult.attendanceSummary.totalDaysPresent > 0 ||
+          calculationResult.attendanceSummary.totalHalfDays > 0 ||
+          calculationResult.attendanceSummary.totalOvertimeHours > 0 ||
+          calculationResult.attendanceSummary.totalUnitsCompleted > 0;
+        const isInsufficientData = expectedPaise <= 0 || !hasWorkedData;
+        const rawRealizationPct = expectedPaise > 0 ? (receivedPaise / expectedPaise) * 100 : 0;
+        const clampedRealizationPct = Math.min(100, Math.max(0, rawRealizationPct));
+        const formattedRealization =
+          expectedPaise > 0 ? `${Number(rawRealizationPct.toFixed(2))}%` : '—';
+        const shortfallBarPct =
+          expectedPaise > 0 ? Math.min(100, Math.max(0, (shortfallPaise / expectedPaise) * 100)) : 0;
+
+        return (
         <>
           {/* Key Metric Cards */}
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
             {/* Card 1: Expected Net Wages */}
             <div className="bg-white border border-slate-200 rounded-2xl p-5 shadow-xs space-y-1">
-              <p className="text-xs font-medium text-slate-500">Expected Net Wages</p>
+              <p className="text-xs font-medium text-slate-600">Expected Net Wages</p>
               <div className="flex items-baseline gap-1">
                 <span className="text-2xl font-bold text-slate-900">
                   ₹{calculationResult.breakdown.expectedNetWagesRupees.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
                 </span>
               </div>
-              <div className="text-xs text-slate-500 pt-1 flex items-center justify-between">
+              <div className="text-xs text-slate-600 pt-1 flex items-center justify-between">
                 <span>Base: ₹{calculationResult.breakdown.baseWagesRupees.toLocaleString('en-IN')}</span>
                 <span>OT: ₹{calculationResult.breakdown.overtimeWagesRupees.toLocaleString('en-IN')}</span>
               </div>
@@ -310,94 +330,109 @@ export const WageProtectionView: React.FC<WageProtectionViewProps> = ({ onNaviga
 
             {/* Card 2: Actual Received Payments */}
             <div className="bg-white border border-slate-200 rounded-2xl p-5 shadow-xs space-y-1">
-              <p className="text-xs font-medium text-slate-500">Actual Received Payments</p>
+              <p className="text-xs font-medium text-slate-600">Actual Received Payments</p>
               <div className="flex items-baseline gap-1">
                 <span className="text-2xl font-bold text-emerald-700">
                   ₹{calculationResult.breakdown.actualPaymentsRupees.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
                 </span>
               </div>
-              <p className="text-xs text-emerald-600 font-medium pt-1 flex items-center gap-1">
-                <CheckCircle2 className="w-3.5 h-3.5" />
-                <span>Verified in worker payment records</span>
+              <p className="text-xs text-emerald-700 font-medium pt-1 flex items-center gap-1">
+                <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
+                <span>Worker-confirmed received payments</span>
               </p>
             </div>
 
             {/* Card 3: Promised / Pending Payments */}
             <div className="bg-white border border-slate-200 rounded-2xl p-5 shadow-xs space-y-1">
-              <p className="text-xs font-medium text-slate-500">Promised / Unpaid Wages</p>
+              <p className="text-xs font-medium text-slate-600">Promised / Pending Wages</p>
               <div className="flex items-baseline gap-1">
                 <span className="text-2xl font-bold text-amber-700">
                   ₹{calculationResult.breakdown.pendingPaymentsRupees.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
                 </span>
               </div>
-              <p className="text-xs text-amber-600 font-medium pt-1 flex items-center gap-1">
-                <Clock className="w-3.5 h-3.5" />
-                <span>Not counted as settled earnings</span>
+              <p className="text-xs text-amber-700 font-medium pt-1 flex items-center gap-1">
+                <Clock className="w-3.5 h-3.5 shrink-0" />
+                <span>Not counted as received or added again</span>
               </p>
             </div>
 
-            {/* Card 4: Outstanding Shortfall */}
+            {/* Card 4: Outstanding Shortfall / Insufficient Data Guard */}
             <div className={`rounded-2xl p-5 shadow-xs space-y-1 border ${
-              calculationResult.breakdown.outstandingBalancePaise > 0
+              isInsufficientData
+                ? 'bg-amber-50/70 border-amber-200'
+                : shortfallPaise > 0
                 ? 'bg-rose-50/70 border-rose-200'
                 : 'bg-emerald-50/70 border-emerald-200'
             }`}>
               <p className={`text-xs font-semibold ${
-                calculationResult.breakdown.outstandingBalancePaise > 0 ? 'text-rose-700' : 'text-emerald-700'
+                isInsufficientData
+                  ? 'text-amber-800'
+                  : shortfallPaise > 0
+                  ? 'text-rose-700'
+                  : 'text-emerald-700'
               }`}>
-                {calculationResult.breakdown.outstandingBalancePaise > 0
+                {isInsufficientData
+                  ? 'Insufficient Data for Wage Assessment'
+                  : shortfallPaise > 0
                   ? 'Outstanding Wage Shortfall'
-                  : 'Full Wages Disbursed'}
+                  : 'Agreed Wages Reconciled'}
               </p>
               <div className="flex items-baseline gap-1">
                 <span className={`text-2xl font-bold ${
-                  calculationResult.breakdown.outstandingBalancePaise > 0 ? 'text-rose-900' : 'text-emerald-900'
+                  isInsufficientData
+                    ? 'text-amber-900'
+                    : shortfallPaise > 0
+                    ? 'text-rose-900'
+                    : 'text-emerald-900'
                 }`}>
-                  ₹{calculationResult.breakdown.outstandingBalanceRupees.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
+                  {isInsufficientData
+                    ? '—'
+                    : `₹${calculationResult.breakdown.outstandingBalanceRupees.toLocaleString('en-IN', { minimumFractionDigits: 2 })}`}
                 </span>
               </div>
               <p className={`text-xs pt-1 ${
-                calculationResult.breakdown.outstandingBalancePaise > 0 ? 'text-rose-600' : 'text-emerald-600'
+                isInsufficientData
+                  ? 'text-amber-800'
+                  : shortfallPaise > 0
+                  ? 'text-rose-700'
+                  : 'text-emerald-700'
               }`}>
-                {calculationResult.breakdown.outstandingBalancePaise > 0
-                  ? 'Potential underpayment claimable'
-                  : 'No shortfall detected for this period'}
+                {isInsufficientData
+                  ? 'Log attendance or agreed wage terms first'
+                  : shortfallPaise > 0
+                  ? 'Potential contractual shortfall from confirmed records'
+                  : 'Confirmed payments cover expected period wages'}
               </p>
             </div>
           </div>
 
           {/* Expected vs Received Wage Comparison Chart */}
           <div className="bg-white border border-slate-200 rounded-2xl p-6 shadow-xs space-y-4">
-            <div className="flex items-center justify-between">
+            <div className="flex items-center justify-between gap-3">
               <div>
                 <h2 className="text-base font-bold text-slate-900">Wage Realization Comparison</h2>
-                <p className="text-xs text-slate-500">
-                  Visual breakdown of expected contract earnings vs actual disbursed amounts
+                <p className="text-xs text-slate-600">
+                  Visual breakdown of expected contract earnings vs worker-confirmed received amounts
                 </p>
               </div>
-              {calculationResult.breakdown.expectedNetWagesPaise > 0 && (
-                <div className="text-right">
-                  <span className="text-xs text-slate-500 font-medium">Realization Rate: </span>
-                  <span className="text-sm font-bold text-slate-900">
-                    {Math.min(
-                      100,
-                      Math.round(
-                        (calculationResult.breakdown.actualPaymentsPaise /
-                          calculationResult.breakdown.expectedNetWagesPaise) *
-                          100
-                      )
-                    )}
-                    %
-                  </span>
-                </div>
-              )}
+              <div className="text-right shrink-0">
+                <span className="text-xs text-slate-600 font-medium">Realization Rate: </span>
+                <span className="text-sm font-bold text-slate-900">{formattedRealization}</span>
+              </div>
             </div>
 
-            {/* Proportional Comparison Bar */}
+            {isInsufficientData ? (
+              <div className="p-4 rounded-xl bg-amber-50 border border-amber-200 text-xs text-amber-900 flex items-start gap-2.5">
+                <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
+                <span>
+                  <strong>Insufficient Data for Wage Assessment:</strong> Expected wages are ₹0.00 for this period (missing attendance logs, completed piece-rate units, or agreed wage terms). Progress bars are hidden until valid work records are logged.
+                </span>
+              </div>
+            ) : (
             <div className="space-y-3 pt-2">
               {/* Expected Net Bar */}
               <div className="space-y-1">
-                <div className="flex justify-between text-xs text-slate-600">
+                <div className="flex justify-between text-xs text-slate-700">
                   <span className="font-medium">Total Net Expected Wages</span>
                   <span className="font-bold text-slate-900">
                     ₹{calculationResult.breakdown.expectedNetWagesRupees.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
@@ -410,8 +445,8 @@ export const WageProtectionView: React.FC<WageProtectionViewProps> = ({ onNaviga
 
               {/* Received Payments Bar */}
               <div className="space-y-1">
-                <div className="flex justify-between text-xs text-slate-600">
-                  <span className="font-medium text-emerald-700">Actual Disbursed Payments</span>
+                <div className="flex justify-between text-xs text-slate-700">
+                  <span className="font-medium text-emerald-700">Worker-Confirmed Received Payments</span>
                   <span className="font-bold text-emerald-700">
                     ₹{calculationResult.breakdown.actualPaymentsRupees.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
                   </span>
@@ -419,28 +454,15 @@ export const WageProtectionView: React.FC<WageProtectionViewProps> = ({ onNaviga
                 <div className="w-full h-3 bg-slate-100 rounded-full overflow-hidden flex">
                   <div
                     className="bg-emerald-600 h-full rounded-full transition-all duration-500"
-                    style={{
-                      width: `${
-                        calculationResult.breakdown.expectedNetWagesPaise > 0
-                          ? Math.min(
-                              100,
-                              Math.round(
-                                (calculationResult.breakdown.actualPaymentsPaise /
-                                  calculationResult.breakdown.expectedNetWagesPaise) *
-                                  100
-                              )
-                            )
-                          : 0
-                      }%`,
-                    }}
+                    style={{ width: `${clampedRealizationPct}%` }}
                   />
                 </div>
               </div>
 
               {/* Outstanding Shortfall Bar */}
-              {calculationResult.breakdown.outstandingBalancePaise > 0 && (
+              {shortfallPaise > 0 && (
                 <div className="space-y-1">
-                  <div className="flex justify-between text-xs text-slate-600">
+                  <div className="flex justify-between text-xs text-slate-700">
                     <span className="font-medium text-rose-700">Unpaid Shortfall</span>
                     <span className="font-bold text-rose-700">
                       ₹{calculationResult.breakdown.outstandingBalanceRupees.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
@@ -449,25 +471,13 @@ export const WageProtectionView: React.FC<WageProtectionViewProps> = ({ onNaviga
                   <div className="w-full h-3 bg-slate-100 rounded-full overflow-hidden flex">
                     <div
                       className="bg-rose-500 h-full rounded-full transition-all duration-500"
-                      style={{
-                        width: `${
-                          calculationResult.breakdown.expectedNetWagesPaise > 0
-                            ? Math.min(
-                                100,
-                                Math.round(
-                                  (calculationResult.breakdown.outstandingBalancePaise /
-                                    calculationResult.breakdown.expectedNetWagesPaise) *
-                                    100
-                                )
-                              )
-                            : 0
-                        }%`,
-                      }}
+                      style={{ width: `${shortfallBarPct}%` }}
                     />
                   </div>
                 </div>
               )}
             </div>
+            )}
           </div>
 
           {/* Discrepancy Alerts & Multilingual AI Guidance */}
@@ -479,21 +489,33 @@ export const WageProtectionView: React.FC<WageProtectionViewProps> = ({ onNaviga
                   Detected Discrepancies & Multilingual AI Guidance
                 </h2>
               </div>
-              <span className="text-xs text-slate-500">
+              <span className="text-xs text-slate-600">
                 Language: <strong className="text-slate-800">{selectedLang.toUpperCase()}</strong>
               </span>
             </div>
 
             {discrepancies.length === 0 ? (
-              <div className="p-6 bg-emerald-50 border border-emerald-200 rounded-xl flex items-center gap-3 text-emerald-800">
-                <CheckCircle2 className="w-6 h-6 text-emerald-600 shrink-0" />
-                <div>
-                  <p className="font-bold text-sm">No Wage Discrepancies Detected</p>
-                  <p className="text-xs text-emerald-700 mt-0.5">
-                    Confirmed payments match or exceed the expected net wages computed for this employment period.
-                  </p>
+              isInsufficientData ? (
+                <div className="p-5 bg-amber-50 border border-amber-200 rounded-xl flex items-start gap-3 text-amber-900">
+                  <AlertTriangle className="w-5 h-5 text-amber-600 shrink-0 mt-0.5" />
+                  <div>
+                    <p className="font-bold text-sm">Insufficient Data for Wage Assessment</p>
+                    <p className="text-xs text-amber-800 mt-0.5 leading-relaxed">
+                      Not enough confirmed attendance, completed work units, or agreed rate terms exist in this period to assess whether wages were underpaid. Log your work records first.
+                    </p>
+                  </div>
                 </div>
-              </div>
+              ) : (
+                <div className="p-5 bg-emerald-50 border border-emerald-200 rounded-xl flex items-center gap-3 text-emerald-800">
+                  <CheckCircle2 className="w-6 h-6 text-emerald-600 shrink-0" />
+                  <div>
+                    <p className="font-bold text-sm">No Contractual Shortfall Detected</p>
+                    <p className="text-xs text-emerald-700 mt-0.5">
+                      Worker-confirmed received payments match or exceed the expected net wages computed for this period.
+                    </p>
+                  </div>
+                </div>
+              )
             ) : (
               <div className="space-y-4">
                 {discrepancies.map((disc) => (
@@ -674,17 +696,17 @@ export const WageProtectionView: React.FC<WageProtectionViewProps> = ({ onNaviga
           </div>
 
           {/* Legal Limitations & Disclaimer */}
-          <div className="bg-slate-100 border border-slate-200 rounded-2xl p-4 text-xs text-slate-500 space-y-1">
-            <p className="font-semibold text-slate-700">Legal Limitation & Disclaimer:</p>
+          <div className="bg-slate-100 border border-slate-200 rounded-2xl p-4 text-xs text-slate-600 space-y-1">
+            <p className="font-semibold text-slate-800">Legal Limitation &amp; Scope Notice:</p>
             <p>
-              These figures represent contract earnings derived from worker-confirmed attendance and payments.
-              Statutory minimum wage schedule audits are deferred until official state gazette schedules are
-              verified. This report is for worker documentation, employer negotiation, and legal aid preparation,
-              and does not constitute a judicial decree.
+              These figures represent contractual earnings derived from worker-confirmed attendance and payments.
+              Statutory minimum-wage schedule auditing is outside the current implemented scope. This summary is for
+              worker documentation, employer discussion, and legal aid preparation, and does not constitute a judicial decree.
             </p>
           </div>
         </>
-      )}
+        );
+      })()}
 
       {/* Empty State when no employments exist */}
       {!loading && employments.length === 0 && (
@@ -701,7 +723,7 @@ export const WageProtectionView: React.FC<WageProtectionViewProps> = ({ onNaviga
           {onNavigate && (
             <button
               onClick={() => onNavigate('voice-log')}
-              className="px-4 py-2 bg-amber-600 hover:bg-amber-700 text-white rounded-xl text-sm font-semibold inline-flex items-center gap-2 cursor-pointer shadow-xs transition-colors"
+              className="px-4 py-2 bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-700 hover:to-indigo-700 text-white rounded-xl text-sm font-semibold inline-flex items-center gap-2 cursor-pointer shadow-xs transition-colors"
             >
               <span>Record Work with Voice Log</span>
               <ArrowRight className="w-4 h-4" />

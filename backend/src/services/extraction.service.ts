@@ -108,9 +108,16 @@ Strictly output a JSON object adhering to this schema:
     "occupation": { "value": string | null, "rawText": string | null, "source": "explicit" | "inferred" | "default" | "none", "confidence": "high" | "medium" | "low", "isAmbiguous": boolean },
     "workplaceName": { "value": string | null, "rawText": string | null, "source": "explicit" | "inferred" | "default" | "none", "confidence": "high" | "medium" | "low", "isAmbiguous": boolean },
     "workplaceLocation": { "value": string | null, "rawText": string | null, "source": "explicit" | "inferred" | "default" | "none", "confidence": "high" | "medium" | "low", "isAmbiguous": boolean },
+    "workplaceDistrict": { "value": string | null, "rawText": string | null, "source": "explicit" | "inferred" | "default" | "none", "confidence": "high" | "medium" | "low", "isAmbiguous": boolean },
+    "workplaceState": { "value": string | null, "rawText": string | null, "source": "explicit" | "inferred" | "default" | "none", "confidence": "high" | "medium" | "low", "isAmbiguous": boolean },
     "wageType": { "value": "daily" | "hourly" | "piece_rate" | "monthly" | null, "rawText": string | null, "source": "explicit" | "inferred" | "default" | "none", "confidence": "high" | "medium" | "low", "isAmbiguous": boolean },
     "agreedRateRupees": { "value": number | null, "rawText": string | null, "source": "explicit" | "inferred" | "default" | "none", "confidence": "high" | "medium" | "low", "isAmbiguous": boolean },
-    "startDate": { "value": string | null, "rawText": string | null, "source": "explicit" | "inferred" | "default" | "none", "confidence": "high" | "medium" | "low", "isAmbiguous": boolean }
+    "standardHoursPerDay": { "value": number | null, "rawText": string | null, "source": "explicit" | "inferred" | "default" | "none", "confidence": "high" | "medium" | "low", "isAmbiguous": boolean },
+    "overtimeRateRupees": { "value": number | null, "rawText": string | null, "source": "explicit" | "inferred" | "default" | "none", "confidence": "high" | "medium" | "low", "isAmbiguous": boolean },
+    "overtimeMultiplier": { "value": number | null, "rawText": string | null, "source": "explicit" | "inferred" | "default" | "none", "confidence": "high" | "medium" | "low", "isAmbiguous": boolean },
+    "pieceRateUnit": { "value": string | null, "rawText": string | null, "source": "explicit" | "inferred" | "default" | "none", "confidence": "high" | "medium" | "low", "isAmbiguous": boolean },
+    "startDate": { "value": string | null, "rawText": string | null, "source": "explicit" | "inferred" | "default" | "none", "confidence": "high" | "medium" | "low", "isAmbiguous": boolean },
+    "endDate": { "value": string | null, "rawText": string | null, "source": "explicit" | "inferred" | "default" | "none", "confidence": "high" | "medium" | "low", "isAmbiguous": boolean }
   } | null,
   "attendance": {
     "workDate": { "value": string | null, "rawText": string | null, "source": "explicit" | "inferred" | "default" | "none", "confidence": "high" | "medium" | "low", "isAmbiguous": boolean },
@@ -143,7 +150,7 @@ ${request.transcript}
 </worker_transcript>`;
 
     try {
-      const response = await ai.models.generateContent({
+      const response = await geminiService.generateContentWithRetry({
         model,
         contents: [
           {
@@ -159,6 +166,7 @@ ${request.transcript}
           responseMimeType: 'application/json',
           temperature: 0.1, // Deterministic extraction
         },
+        timeoutMs: 20000,
       });
 
       const responseText = response.text || '';
@@ -225,12 +233,53 @@ ${request.transcript}
 
       const rawStartDate = rawAgr.startDate?.value || rawAgr.startDate?.rawText;
       const resolvedStartDate = resolveRelativeDate(rawStartDate, referenceDate) || (isValidISODate(rawStartDate) ? rawStartDate : null);
+      const rawEndDate = rawAgr.endDate?.value || rawAgr.endDate?.rawText;
+      const resolvedEndDate = resolveRelativeDate(rawEndDate, referenceDate) || (isValidISODate(rawEndDate) ? rawEndDate : null);
+
+      const stdHours =
+        typeof rawAgr.standardHoursPerDay?.value === 'number' && rawAgr.standardHoursPerDay.value > 0 && rawAgr.standardHoursPerDay.value <= 24
+          ? rawAgr.standardHoursPerDay.value
+          : null;
+      const otRateRupees =
+        typeof rawAgr.overtimeRateRupees?.value === 'number' && rawAgr.overtimeRateRupees.value > 0
+          ? rawAgr.overtimeRateRupees.value
+          : null;
+      const otRatePaise = safeRupeesToPaise(otRateRupees);
+      const otMultiplier =
+        typeof rawAgr.overtimeMultiplier?.value === 'number' && rawAgr.overtimeMultiplier.value > 0
+          ? rawAgr.overtimeMultiplier.value
+          : null;
+
+      // Split workplaceLocation into district/state if not explicitly split
+      let distVal: string | null = rawAgr.workplaceDistrict?.value || null;
+      let stateVal: string | null = rawAgr.workplaceState?.value || null;
+      if ((!distVal || !stateVal) && typeof rawAgr.workplaceLocation?.value === 'string') {
+        const parts = rawAgr.workplaceLocation.value.split(',').map((s: string) => s.trim()).filter(Boolean);
+        if (parts.length >= 2) {
+          if (!distVal) distVal = parts[parts.length - 2];
+          if (!stateVal) stateVal = parts[parts.length - 1];
+        } else if (parts.length === 1 && !distVal) {
+          distVal = parts[0];
+        }
+      }
 
       agreement = {
         employerName: rawAgr.employerName || this.createEmptyFieldMeta(),
         occupation: rawAgr.occupation || this.createEmptyFieldMeta(),
         workplaceName: rawAgr.workplaceName || this.createEmptyFieldMeta(),
         workplaceLocation: rawAgr.workplaceLocation || this.createEmptyFieldMeta(),
+        workplaceDistrict: {
+          value: distVal,
+          rawText: rawAgr.workplaceDistrict?.rawText || distVal,
+          source: distVal ? (rawAgr.workplaceDistrict?.source || 'inferred') : 'none',
+          confidence: distVal ? 'medium' : 'low',
+        },
+        workplaceState: {
+          value: stateVal,
+          rawText: rawAgr.workplaceState?.rawText || stateVal,
+          source: stateVal ? (rawAgr.workplaceState?.source || 'inferred') : 'none',
+          confidence: stateVal ? 'medium' : 'low',
+        },
         wageType: rawAgr.wageType || { ...this.createEmptyFieldMeta(), value: 'daily', source: 'default' },
         agreedRateRupees: {
           value: rateRupees,
@@ -245,12 +294,43 @@ ${request.transcript}
           source: ratePaise ? 'inferred' : 'none',
           confidence: ratePaise ? 'high' : 'low',
         },
+        standardHoursPerDay: {
+          value: stdHours,
+          rawText: rawAgr.standardHoursPerDay?.rawText || (stdHours ? `${stdHours} hours` : null),
+          source: stdHours ? (rawAgr.standardHoursPerDay?.source || 'explicit') : 'none',
+          confidence: stdHours ? 'high' : 'low',
+        },
+        overtimeRateRupees: {
+          value: otRateRupees,
+          rawText: rawAgr.overtimeRateRupees?.rawText || (otRateRupees ? `${otRateRupees}` : null),
+          source: otRateRupees ? (rawAgr.overtimeRateRupees?.source || 'explicit') : 'none',
+          confidence: otRateRupees ? 'high' : 'low',
+        },
+        overtimeRatePaise: {
+          value: otRatePaise,
+          rawText: otRateRupees ? `₹${otRateRupees}/hr` : null,
+          source: otRatePaise ? 'inferred' : 'none',
+          confidence: otRatePaise ? 'high' : 'low',
+        },
+        overtimeMultiplier: {
+          value: otMultiplier,
+          rawText: rawAgr.overtimeMultiplier?.rawText || (otMultiplier ? `${otMultiplier}x` : null),
+          source: otMultiplier ? (rawAgr.overtimeMultiplier?.source || 'explicit') : 'none',
+          confidence: otMultiplier ? 'high' : 'low',
+        },
+        pieceRateUnit: rawAgr.pieceRateUnit || this.createEmptyFieldMeta(),
         startDate: {
           value: resolvedStartDate,
           rawText: rawAgr.startDate?.rawText || rawStartDate,
           source: resolvedStartDate ? (rawStartDate === resolvedStartDate ? 'explicit' : 'inferred') : 'none',
           confidence: resolvedStartDate ? 'high' : 'low',
           isAmbiguous: Boolean(rawAgr.startDate?.isAmbiguous),
+        },
+        endDate: {
+          value: resolvedEndDate,
+          rawText: rawAgr.endDate?.rawText || rawEndDate,
+          source: resolvedEndDate ? 'explicit' : 'none',
+          confidence: resolvedEndDate ? 'high' : 'low',
         },
       };
     }

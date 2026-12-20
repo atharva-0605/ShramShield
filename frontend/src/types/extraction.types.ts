@@ -1,6 +1,6 @@
 /**
  * ShramShield AI - Structured Extraction Types (Frontend)
- * Phase 3.2: Gemini Structured Employment Information Extraction
+ * Phase 3.2 + Phase 9.4.1 complete employment agreement fields
  */
 
 export type RecordIntent =
@@ -25,10 +25,18 @@ export interface ExtractedAgreement {
   occupation: FieldMeta<string>;
   workplaceName: FieldMeta<string>;
   workplaceLocation: FieldMeta<string>;
+  workplaceDistrict?: FieldMeta<string>;
+  workplaceState?: FieldMeta<string>;
   wageType: FieldMeta<'daily' | 'hourly' | 'piece_rate' | 'monthly'>;
   agreedRateRupees: FieldMeta<number>;
   agreedRatePaise: FieldMeta<number>;
+  standardHoursPerDay?: FieldMeta<number>;
+  overtimeRateRupees?: FieldMeta<number>;
+  overtimeRatePaise?: FieldMeta<number>;
+  overtimeMultiplier?: FieldMeta<number>;
+  pieceRateUnit?: FieldMeta<string>;
   startDate: FieldMeta<string>;
+  endDate?: FieldMeta<string>;
 }
 
 export interface ExtractedAttendance {

@@ -101,41 +101,41 @@ export class AssistantController {
         conversationId,
       });
 
-      // Persist turn to Firestore conversation
-      const now = new Date().toISOString();
-      try {
-        const batch = firestore.batch();
-        batch.set(
-          convRef,
-          {
-            id: conversationId,
-            lastMessage: message.trim().substring(0, 100),
-            updatedAt: now,
-            createdAt: history.length === 0 ? now : undefined,
-          },
-          { merge: true }
-        );
+      // Persist turn to Firestore conversation (do not pass undefined fields or swallow failures)
+      const userTimestamp = new Date().toISOString();
+      const assistantTimestamp = new Date(Date.now() + 1).toISOString();
 
-        const userMsgRef = convRef.collection('messages').doc();
-        batch.set(userMsgRef, {
-          role: 'user',
-          content: message.trim(),
-          timestamp: now,
-        });
-
-        const assistantMsgRef = convRef.collection('messages').doc();
-        batch.set(assistantMsgRef, {
-          role: 'assistant',
-          content: answer.reply,
-          citations: answer.citations,
-          sourcesUsed: answer.sourcesUsed,
-          timestamp: new Date().toISOString(),
-        });
-
-        await batch.commit();
-      } catch (err) {
-        console.warn('Could not persist conversation history to Firestore:', err);
+      const convDocSnap = await convRef.get();
+      const convUpdate: Record<string, string> = {
+        id: conversationId,
+        lastMessage: message.trim().substring(0, 100),
+        updatedAt: assistantTimestamp,
+      };
+      if (!convDocSnap.exists || !convDocSnap.data()?.createdAt) {
+        convUpdate.createdAt = userTimestamp;
       }
+
+      const batch = firestore.batch();
+      batch.set(convRef, convUpdate, { merge: true });
+
+      const userMsgRef = convRef.collection('messages').doc();
+      batch.set(userMsgRef, {
+        role: 'user',
+        content: message.trim(),
+        timestamp: userTimestamp,
+      });
+
+      const assistantMsgRef = convRef.collection('messages').doc();
+      batch.set(assistantMsgRef, {
+        role: 'assistant',
+        content: answer.reply,
+        citations: answer.citations,
+        sourcesUsed: answer.sourcesUsed,
+        retrievalMode: answer.retrievalMode || 'hybrid_semantic',
+        timestamp: assistantTimestamp,
+      });
+
+      await batch.commit();
 
       res.status(200).json({
         success: true,

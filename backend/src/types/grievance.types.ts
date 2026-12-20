@@ -37,6 +37,8 @@ export interface GrievanceRecord {
   subject: string;
   letterContent: string;
   workerName: string;
+  district?: string;
+  state?: string;
   employerName: string;
   workLocation?: string;
   periodStart?: string;
@@ -56,6 +58,8 @@ export interface GrievanceDraftResponse {
   evidenceReferences: string[];
   statutoryCitations: string[];
   workerName: string;
+  district?: string;
+  state?: string;
   employerName: string;
   workLocation?: string;
   periodStart?: string;

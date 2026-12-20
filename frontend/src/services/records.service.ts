@@ -15,8 +15,8 @@ import type {
 } from '../types/records.types';
 
 export class RecordsService {
-  private async getAuthHeaders(): Promise<Record<string, string>> {
-    const token = await authService.getIdToken();
+  private async getAuthHeaders(explicitToken?: string | null): Promise<Record<string, string>> {
+    const token = explicitToken || (await authService.getIdToken());
     if (!token) {
       throw new Error('User is not authenticated. Please log in.');
     }
@@ -29,8 +29,11 @@ export class RecordsService {
   /**
    * Confirm and save employment, attendance, and/or payment records atomically
    */
-  public async confirmBatch(request: BatchConfirmationRequest): Promise<BatchConfirmationResponse> {
-    const headers = await this.getAuthHeaders();
+  public async confirmBatch(
+    request: BatchConfirmationRequest,
+    explicitToken?: string | null
+  ): Promise<BatchConfirmationResponse> {
+    const headers = await this.getAuthHeaders(explicitToken);
     const res = await fetch('/api/records/confirm', {
       method: 'POST',
       headers,
@@ -48,8 +51,8 @@ export class RecordsService {
   /**
    * Fetch aggregate summary of records for dashboard and metrics
    */
-  public async getSummary(): Promise<RecordsSummaryResponse> {
-    const headers = await this.getAuthHeaders();
+  public async getSummary(explicitToken?: string | null): Promise<RecordsSummaryResponse> {
+    const headers = await this.getAuthHeaders(explicitToken);
     const res = await fetch('/api/records/summary', {
       method: 'GET',
       headers,
@@ -67,15 +70,25 @@ export class RecordsService {
   // EMPLOYMENT AGREEMENTS
   // =========================================================================
 
-  public async getEmployments(limit = 50): Promise<ListResponse<EmploymentRecord>> {
-    const headers = await this.getAuthHeaders();
+  public async getEmployments(
+    limit = 50,
+    explicitToken?: string | null
+  ): Promise<ListResponse<EmploymentRecord>> {
+    const headers = await this.getAuthHeaders(explicitToken);
     const res = await fetch(`/api/records/employments?limit=${limit}`, {
       method: 'GET',
       headers,
     });
     const data = await res.json();
     if (!res.ok) throw new Error(data.error || 'Failed to fetch employment agreements');
-    return data.data;
+    // Normalize gracefully whether backend returns { data: { items } } or { items }
+    const payload = data.data || data;
+    return {
+      items: Array.isArray(payload?.items) ? payload.items : [],
+      total: typeof payload?.total === 'number' ? payload.total : 0,
+      hasMore: Boolean(payload?.hasMore),
+      lastId: payload?.lastId,
+    };
   }
 
   public async updateEmployment(

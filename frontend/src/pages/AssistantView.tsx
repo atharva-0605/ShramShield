@@ -91,7 +91,7 @@ const SUGGESTED_QUESTIONS = {
 };
 
 export const AssistantView: React.FC<AssistantViewProps> = () => {
-  const { profile } = useAuth();
+  const { profile, idToken, demoRefreshNonce } = useAuth();
 
   // State
   const [language, setLanguage] = useState<'en' | 'hi' | 'mr'>('en');
@@ -117,8 +117,9 @@ export const AssistantView: React.FC<AssistantViewProps> = () => {
 
   // Load employments for optional context injection
   useEffect(() => {
+    if (!idToken) return;
     recordsService
-      .getEmployments()
+      .getEmployments(50, idToken)
       .then((res) => {
         if (res.items && res.items.length > 0) {
           setEmployments(res.items);
@@ -128,7 +129,7 @@ export const AssistantView: React.FC<AssistantViewProps> = () => {
       .catch(() => {
         // Non-blocking
       });
-  }, []);
+  }, [idToken, demoRefreshNonce]);
 
   // Auto-scroll to bottom of chat
   useEffect(() => {
@@ -165,6 +166,9 @@ export const AssistantView: React.FC<AssistantViewProps> = () => {
         content: response.reply,
         citations: response.citations,
         sourcesUsed: response.sourcesUsed,
+        retrievalMode: response.retrievalMode,
+        embeddingModel: response.embeddingModel,
+        retrievalNotice: response.retrievalNotice,
         timestamp: new Date().toISOString(),
       };
 
@@ -188,23 +192,25 @@ export const AssistantView: React.FC<AssistantViewProps> = () => {
   };
 
   return (
-    <div className="max-w-5xl mx-auto px-4 py-8">
+    <div className="max-w-5xl mx-auto px-4 py-6 sm:py-8">
       {/* Top Header */}
-      <div className="bg-white rounded-2xl p-6 border border-slate-200 shadow-sm mb-6">
+      <div className="bg-white rounded-2xl p-5 sm:p-6 border border-slate-200/80 shadow-2xs mb-6">
         <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
-          <div className="flex items-start gap-4">
-            <div className="p-3 bg-amber-50 rounded-xl text-amber-700 border border-amber-200">
-              <Scale className="w-8 h-8" />
+          <div className="flex items-start gap-3.5 min-w-0">
+            <div className="p-3 bg-indigo-50 rounded-2xl text-indigo-600 border border-indigo-200 shrink-0">
+              <Scale className="w-7 h-7" />
             </div>
-            <div>
-              <div className="flex items-center gap-2">
-                <h1 className="text-2xl font-bold text-slate-900">Labour Rights AI Assistant</h1>
-                <span className="inline-flex items-center gap-1 text-xs px-2.5 py-0.5 rounded-full font-medium bg-emerald-100 text-emerald-800 border border-emerald-200">
-                  <ShieldCheck className="w-3.5 h-3.5" /> Grounded in Statutes
+            <div className="min-w-0">
+              <div className="flex flex-wrap items-center gap-2">
+                <h1 className="text-xl sm:text-2xl font-extrabold text-slate-900 tracking-tight">
+                  Labour Rights AI Assistant
+                </h1>
+                <span className="inline-flex items-center gap-1 text-[11px] px-2.5 py-0.5 rounded-full font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200 whitespace-nowrap">
+                  <ShieldCheck className="w-3.5 h-3.5" /> Official Citations
                 </span>
               </div>
-              <p className="text-sm text-slate-600 mt-1">
-                Grounded advice from verified Indian labour codes: Code on Wages 2019, OSH Code 2020, and DLSA Free Legal Aid.
+              <p className="text-xs sm:text-sm text-slate-600 mt-1 leading-relaxed">
+                Legal awareness Q&amp;A grounded in official Indian labour law sources (Code on Wages 2019, OSH Code 2020, and Legal Services Authorities Act 1987).
               </p>
             </div>
           </div>
@@ -294,10 +300,10 @@ export const AssistantView: React.FC<AssistantViewProps> = () => {
         </div>
       </div>
 
-      {/* Main Chat Area */}
-      <div className="bg-white rounded-2xl border border-slate-200 shadow-sm flex flex-col h-[600px] overflow-hidden">
+      {/* Main Chat Area — natural page flow without nested double-scrolling */}
+      <div className="bg-white rounded-2xl border border-slate-200 shadow-sm flex flex-col">
         {/* Message Stream */}
-        <div className="flex-1 p-6 overflow-y-auto space-y-6 bg-slate-50/50">
+        <div className="p-4 sm:p-6 space-y-5 bg-slate-50/50 min-h-[300px]">
           {messages.length === 0 ? (
             <div className="h-full flex flex-col items-center justify-center text-center max-w-lg mx-auto py-8">
               <div className="w-16 h-16 bg-blue-50 rounded-2xl flex items-center justify-center text-blue-600 mb-4 border border-blue-100 shadow-sm">
@@ -389,16 +395,33 @@ export const AssistantView: React.FC<AssistantViewProps> = () => {
                     </div>
                   )}
 
-                  {/* Timestamp */}
-                  <div
-                    className={`text-[10px] mt-2 text-right ${
-                      msg.role === 'user' ? 'text-blue-100' : 'text-slate-400'
-                    }`}
-                  >
-                    {new Date(msg.timestamp).toLocaleTimeString([], {
-                      hour: '2-digit',
-                      minute: '2-digit',
-                    })}
+                  {/* Retrieval Mode Badge & Timestamp */}
+                  <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2">
+                    {msg.role === 'assistant' && msg.retrievalMode ? (
+                      <span
+                        className={`text-[10px] font-semibold px-2 py-0.5 rounded-full border ${
+                          msg.retrievalMode === 'hybrid_semantic'
+                            ? 'bg-indigo-50 text-indigo-700 border-indigo-200'
+                            : 'bg-amber-50 text-amber-800 border-amber-200'
+                        }`}
+                      >
+                        {msg.retrievalMode === 'hybrid_semantic'
+                          ? `Semantic Retrieval (${msg.embeddingModel || 'gemini-embedding-001'})`
+                          : 'Keyword Fallback (Semantic embeddings unavailable)'}
+                      </span>
+                    ) : (
+                      <span />
+                    )}
+                    <div
+                      className={`text-[10px] ${
+                        msg.role === 'user' ? 'text-blue-100' : 'text-slate-500'
+                      }`}
+                    >
+                      {new Date(msg.timestamp).toLocaleTimeString([], {
+                        hour: '2-digit',
+                        minute: '2-digit',
+                      })}
+                    </div>
                   </div>
                 </div>
 
@@ -446,14 +469,14 @@ export const AssistantView: React.FC<AssistantViewProps> = () => {
           </div>
         )}
 
-        {/* Bottom Input Area */}
-        <div className="p-4 bg-white border-t border-slate-200">
+        {/* Sticky Bottom Input Area */}
+        <div className="sticky bottom-0 z-10 p-3 sm:p-4 bg-white/95 backdrop-blur-xs border-t border-slate-200 rounded-b-2xl">
           <form
             onSubmit={(e) => {
               e.preventDefault();
               handleSendMessage();
             }}
-            className="flex items-center gap-2"
+            className="flex items-center gap-2 min-w-0"
           >
             <input
               type="text"
@@ -467,15 +490,16 @@ export const AssistantView: React.FC<AssistantViewProps> = () => {
                   : 'Ask about legal rights, overtime, deductions or DLSA legal aid...'
               }
               disabled={sending}
-              className="flex-1 px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 focus:bg-white text-slate-900 transition-all disabled:opacity-50"
+              className="flex-1 min-w-0 px-3.5 sm:px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:border-indigo-500 focus:bg-white text-slate-900 transition-all disabled:opacity-50"
             />
             <button
               type="submit"
               disabled={!inputText.trim() || sending}
-              className="px-5 py-3 bg-blue-600 hover:bg-blue-700 disabled:bg-slate-200 text-white rounded-xl font-medium text-sm flex items-center gap-2 transition-colors disabled:cursor-not-allowed shadow-xs"
+              aria-label="Send message"
+              className="shrink-0 px-3.5 sm:px-5 py-3 bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-700 hover:to-indigo-700 disabled:from-slate-300 disabled:to-slate-300 text-white rounded-xl font-semibold text-sm flex items-center gap-1.5 transition-all disabled:cursor-not-allowed shadow-xs"
             >
-              <span>{sending ? 'Sending...' : 'Send'}</span>
-              <Send className="w-4 h-4" />
+              <span className="hidden sm:inline">{sending ? 'Sending...' : 'Send'}</span>
+              <Send className="w-4 h-4 shrink-0" />
             </button>
           </form>
         </div>
@@ -487,7 +511,7 @@ export const AssistantView: React.FC<AssistantViewProps> = () => {
         <div className="space-y-1">
           <p className="font-semibold text-amber-950">Statutory Legal Awareness Disclaimer</p>
           <p className="text-amber-800 leading-relaxed">
-            ShramShield AI delivers general legal awareness grounded in official Indian statutes (Code on Wages 2019, OSH Code 2020, CLRA 1970). This tool does not constitute individualized legal representation or substitute for an advocate. For free formal legal representation, informal workers can contact their District Legal Services Authority (DLSA) Toll-Free Helpline at <strong>15100</strong> or submit a claim via the Ministry of Labour <strong>SAMADHAN</strong> portal.
+            ShramShield AI delivers general legal awareness grounded in official Indian statutes (Code on Wages 2019 &amp; OSH Code 2020, commenced Nov 21, 2025, and Legal Services Authorities Act 1987). This tool does not constitute formal legal advice or substitute for an advocate. Legal aid through the District Legal Services Authority (<strong>DLSA Helpline 15100</strong>) depends on Section 12 eligibility categories and a prima facie case under Section 13. Central Sphere disputes may use <strong>SAMADHAN</strong>, while State Sphere disputes are generally filed with the respective State Labour Office.
           </p>
         </div>
       </div>

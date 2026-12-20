@@ -1,6 +1,6 @@
-import React from 'react';
+import React, { useState } from 'react';
+import { Shield, Activity, Menu, X, ArrowRight, Sparkles, Loader2 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
-import { Shield, User as UserIcon, LogOut, CheckCircle2, Globe, Activity, Mic, Layers, FileText, ShieldAlert, Scale, FileSignature, Home } from 'lucide-react';
 
 interface NavbarProps {
   currentView: string;
@@ -8,237 +8,200 @@ interface NavbarProps {
 }
 
 export const Navbar: React.FC<NavbarProps> = ({ currentView, onNavigate }) => {
-  const { user, profile, logout } = useAuth();
+  const { startDemo, demoLoading } = useAuth();
+  const [mobileOpen, setMobileOpen] = useState(false);
 
-  const handleLogout = async () => {
+  const handleTryDemo = async () => {
+    setMobileOpen(false);
     try {
-      await logout();
-      onNavigate('login');
-    } catch (err) {
-      console.error('Logout error:', err);
+      await startDemo();
+      onNavigate('dashboard');
+    } catch {
+      // Error surfaced via AuthContext / LandingView
     }
   };
 
-  const languageLabels: Record<string, string> = {
-    en: 'English',
-    hi: 'हिंदी (Hindi)',
-    mr: 'मराठी (Marathi)',
+  const go = (view: string) => {
+    setMobileOpen(false);
+    onNavigate(view);
+  };
+
+  const scrollToFeatures = () => {
+    setMobileOpen(false);
+    if (currentView !== 'landing') {
+      onNavigate('landing');
+      setTimeout(() => {
+        document.getElementById('features')?.scrollIntoView({ behavior: 'smooth' });
+      }, 100);
+    } else {
+      document.getElementById('features')?.scrollIntoView({ behavior: 'smooth' });
+    }
   };
 
   return (
-    <header className="bg-white border-b border-slate-200 sticky top-0 z-30 shadow-xs">
+    <header className="bg-white/90 backdrop-blur-md border-b border-slate-200/80 sticky top-0 z-40">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-        <div className="flex items-center justify-between h-16">
+        <div className="flex items-center justify-between h-16 gap-4">
           {/* Logo & Brand */}
-          <div
-            className="flex items-center gap-3 cursor-pointer group"
-            onClick={() => onNavigate(user ? 'dashboard' : 'landing')}
+          <button
+            type="button"
+            onClick={() => go('landing')}
+            className="flex items-center gap-2.5 group shrink-0 text-left"
           >
-            <div className="w-10 h-10 rounded-xl bg-gradient-to-tr from-amber-600 to-amber-500 flex items-center justify-center text-white shadow-sm transition-transform group-hover:scale-105">
+            <div className="w-9 h-9 rounded-xl bg-gradient-to-br from-blue-600 to-indigo-600 flex items-center justify-center text-white shadow-sm transition-transform group-hover:scale-105">
               <Shield className="w-5 h-5" />
             </div>
             <div>
-              <div className="flex items-center gap-2">
-                <span className="text-lg font-bold text-slate-900 tracking-tight">ShramShield AI</span>
-                <span className="px-2 py-0.5 text-xs font-semibold bg-amber-50 text-amber-800 border border-amber-200 rounded-full">
-                  Gemini 4
+              <div className="flex items-center gap-1.5">
+                <span className="text-base sm:text-lg font-extrabold text-slate-900 tracking-tight whitespace-nowrap">
+                  ShramShield AI
+                </span>
+                <span className="hidden sm:inline-block px-2 py-0.5 text-[10px] font-semibold bg-indigo-50 text-indigo-700 border border-indigo-200 rounded-full whitespace-nowrap">
+                  Gemini AI
                 </span>
               </div>
-              <p className="text-xs text-slate-500 hidden sm:block">AI Wage Protection for Informal & Migrant Workers</p>
             </div>
-          </div>
+          </button>
 
-          {/* Navigation Links & Actions */}
-          <div className="flex items-center gap-2 sm:gap-4">
-            {user ? (
-              <>
-                <nav className="flex items-center gap-1 sm:gap-2">
-                  <button
-                    onClick={() => onNavigate('dashboard')}
-                    className={`px-3 py-1.5 rounded-lg text-sm font-medium transition-colors ${
-                      currentView === 'dashboard'
-                        ? 'bg-amber-50 text-amber-900 font-semibold'
-                        : 'text-slate-600 hover:text-slate-900 hover:bg-slate-50'
-                    }`}
-                  >
-                    Dashboard
-                  </button>
+          {/* Desktop Navigation (switches at lg: 1024px so Tablet 768px never clips) */}
+          <nav className="hidden lg:flex items-center gap-1 xl:gap-2" aria-label="Public navigation">
+            <button
+              type="button"
+              onClick={() => go('landing')}
+              className={`px-3 py-1.5 rounded-lg text-sm font-medium whitespace-nowrap transition-colors ${
+                currentView === 'landing'
+                  ? 'bg-indigo-50 text-indigo-700 font-semibold'
+                  : 'text-slate-600 hover:text-slate-900 hover:bg-slate-50'
+              }`}
+            >
+              Home
+            </button>
+            <button
+              type="button"
+              onClick={scrollToFeatures}
+              className="px-3 py-1.5 rounded-lg text-sm font-medium text-slate-600 hover:text-slate-900 hover:bg-slate-50 whitespace-nowrap transition-colors"
+            >
+              Features
+            </button>
+            <button
+              type="button"
+              onClick={() => go('diagnostics')}
+              className={`px-3 py-1.5 rounded-lg text-sm font-medium whitespace-nowrap transition-colors flex items-center gap-1.5 ${
+                currentView === 'diagnostics'
+                  ? 'bg-indigo-50 text-indigo-700 font-semibold'
+                  : 'text-slate-600 hover:text-slate-900 hover:bg-slate-50'
+              }`}
+            >
+              <Activity className="w-3.5 h-3.5" />
+              <span>Status</span>
+            </button>
 
-                  <button
-                    onClick={() => onNavigate('voice-log')}
-                    className={`px-3 py-1.5 rounded-lg text-sm font-medium transition-colors flex items-center gap-1.5 ${
-                      currentView === 'voice-log'
-                        ? 'bg-emerald-50 text-emerald-900 font-semibold border border-emerald-200'
-                        : 'text-slate-600 hover:text-slate-900 hover:bg-slate-50'
-                    }`}
-                  >
-                    <Mic className="w-4 h-4 text-emerald-600" />
-                    <span>Voice Log</span>
-                  </button>
+            <div className="h-5 w-px bg-slate-200 mx-1.5" />
 
-                  <button
-                    onClick={() => onNavigate('records')}
-                    className={`px-3 py-1.5 rounded-lg text-sm font-medium transition-colors flex items-center gap-1.5 ${
-                      currentView === 'records'
-                        ? 'bg-amber-50 text-amber-900 font-semibold border border-amber-200'
-                        : 'text-slate-600 hover:text-slate-900 hover:bg-slate-50'
-                    }`}
-                  >
-                    <Layers className="w-4 h-4 text-amber-700" />
-                    <span>Records</span>
-                  </button>
+            <button
+              type="button"
+              onClick={handleTryDemo}
+              disabled={demoLoading}
+              className="px-3.5 py-1.5 rounded-xl text-sm font-semibold text-indigo-700 bg-indigo-50 hover:bg-indigo-100 border border-indigo-200 whitespace-nowrap transition-colors flex items-center gap-1.5 disabled:opacity-60"
+            >
+              {demoLoading ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Sparkles className="w-3.5 h-3.5" />}
+              <span>Try Demo</span>
+            </button>
 
-                  <button
-                    onClick={() => onNavigate('evidence')}
-                    className={`px-3 py-1.5 rounded-lg text-sm font-medium transition-colors flex items-center gap-1.5 ${
-                      currentView === 'evidence'
-                        ? 'bg-blue-50 text-blue-900 font-semibold border border-blue-200'
-                        : 'text-slate-600 hover:text-slate-900 hover:bg-slate-50'
-                    }`}
-                  >
-                    <FileText className="w-4 h-4 text-blue-600" />
-                    <span>Evidence</span>
-                  </button>
+            <button
+              type="button"
+              onClick={() => go('login')}
+              className={`px-3.5 py-1.5 rounded-lg text-sm font-semibold whitespace-nowrap transition-colors ${
+                currentView === 'login'
+                  ? 'bg-slate-100 text-slate-900'
+                  : 'text-slate-700 hover:text-indigo-700 hover:bg-indigo-50/50'
+              }`}
+            >
+              Sign In
+            </button>
 
-                  <button
-                    onClick={() => onNavigate('wages')}
-                    className={`px-3 py-1.5 rounded-lg text-sm font-medium transition-colors flex items-center gap-1.5 ${
-                      currentView === 'wages'
-                        ? 'bg-rose-50 text-rose-900 font-semibold border border-rose-200'
-                        : 'text-slate-600 hover:text-slate-900 hover:bg-slate-50'
-                    }`}
-                  >
-                    <ShieldAlert className="w-4 h-4 text-rose-600" />
-                    <span>Wage Protection</span>
-                  </button>
+            <button
+              type="button"
+              onClick={() => go('register')}
+              className="px-4 py-2 bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-700 hover:to-indigo-700 text-white rounded-xl text-sm font-semibold shadow-sm transition-all flex items-center gap-1.5 whitespace-nowrap"
+            >
+              <span>Get Started</span>
+              <ArrowRight className="w-3.5 h-3.5" />
+            </button>
+          </nav>
 
-                  <button
-                    onClick={() => onNavigate('assistant')}
-                    className={`px-3 py-1.5 rounded-lg text-sm font-medium transition-colors flex items-center gap-1.5 ${
-                      currentView === 'assistant'
-                        ? 'bg-amber-50 text-amber-900 font-semibold border border-amber-200'
-                        : 'text-slate-600 hover:text-slate-900 hover:bg-slate-50'
-                    }`}
-                  >
-                    <Scale className="w-4 h-4 text-amber-700" />
-                    <span>AI Assistant</span>
-                  </button>
-
-                  <button
-                    onClick={() => onNavigate('grievance')}
-                    className={`px-3 py-1.5 rounded-lg text-sm font-medium transition-colors flex items-center gap-1.5 ${
-                      currentView === 'grievance'
-                        ? 'bg-purple-50 text-purple-900 font-semibold border border-purple-200'
-                        : 'text-slate-600 hover:text-slate-900 hover:bg-slate-50'
-                    }`}
-                  >
-                    <FileSignature className="w-4 h-4 text-purple-700" />
-                    <span>Grievance</span>
-                  </button>
-
-                  <button
-                    onClick={() => onNavigate('profile')}
-                    className={`px-3 py-1.5 rounded-lg text-sm font-medium transition-colors flex items-center gap-1.5 ${
-                      currentView === 'profile'
-                        ? 'bg-amber-50 text-amber-900 font-semibold'
-                        : 'text-slate-600 hover:text-slate-900 hover:bg-slate-50'
-                    }`}
-                  >
-                    <UserIcon className="w-4 h-4" />
-                    <span>Profile</span>
-                  </button>
-
-                  <button
-                    onClick={() => onNavigate('diagnostics')}
-                    className={`px-3 py-1.5 rounded-lg text-sm font-medium transition-colors flex items-center gap-1.5 ${
-                      currentView === 'diagnostics'
-                        ? 'bg-amber-50 text-amber-900 font-semibold'
-                        : 'text-slate-600 hover:text-slate-900 hover:bg-slate-50'
-                    }`}
-                  >
-                    <Activity className="w-4 h-4" />
-                    <span className="hidden sm:inline">System Status</span>
-                  </button>
-                </nav>
-
-                {/* Worker badge & Preferred Language */}
-                <div className="hidden md:flex items-center gap-2 pl-2 border-l border-slate-200">
-                  {profile && (
-                    <div className="flex items-center gap-1 px-2.5 py-1 bg-slate-50 border border-slate-200 rounded-full text-xs text-slate-700">
-                      <Globe className="w-3.5 h-3.5 text-slate-500" />
-                      <span>{languageLabels[profile.preferredLanguage] || profile.preferredLanguage}</span>
-                    </div>
-                  )}
-                  <div className="text-right">
-                    <p className="text-xs font-semibold text-slate-800 leading-tight">
-                      {profile?.fullName || user.email?.split('@')[0] || 'Worker'}
-                    </p>
-                    <div className="flex items-center gap-1 text-[11px] text-emerald-600 font-medium">
-                      <CheckCircle2 className="w-3 h-3" />
-                      <span>Verified Session</span>
-                    </div>
-                  </div>
-                </div>
-
-                {/* Logout Button */}
-                <button
-                  onClick={handleLogout}
-                  title="Sign out of ShramShield"
-                  className="p-2 text-slate-500 hover:text-rose-600 hover:bg-rose-50 rounded-lg transition-colors flex items-center gap-1.5 text-sm"
-                >
-                  <LogOut className="w-4 h-4" />
-                  <span className="hidden sm:inline">Sign Out</span>
-                </button>
-              </>
-            ) : (
-              <div className="flex items-center gap-1 sm:gap-2">
-                <button
-                  onClick={() => onNavigate('landing')}
-                  className={`px-3 py-1.5 rounded-lg text-sm font-medium transition-colors flex items-center gap-1.5 ${
-                    currentView === 'landing'
-                      ? 'bg-amber-50 text-amber-900 font-semibold'
-                      : 'text-slate-600 hover:text-slate-900 hover:bg-slate-50'
-                  }`}
-                >
-                  <Home className="w-4 h-4" />
-                  <span>Home</span>
-                </button>
-
-                <button
-                  onClick={() => onNavigate('diagnostics')}
-                  className={`px-3 py-1.5 rounded-lg text-sm font-medium transition-colors flex items-center gap-1.5 ${
-                    currentView === 'diagnostics'
-                      ? 'bg-amber-50 text-amber-900 font-semibold'
-                      : 'text-slate-600 hover:text-slate-900 hover:bg-slate-50'
-                  }`}
-                >
-                  <Activity className="w-4 h-4" />
-                  <span className="hidden sm:inline">System Status</span>
-                  <span className="sm:hidden">Status</span>
-                </button>
-
-                <button
-                  onClick={() => onNavigate('login')}
-                  className={`px-3 py-1.5 rounded-lg text-sm font-medium transition-colors ${
-                    currentView === 'login'
-                      ? 'bg-slate-100 text-slate-900 font-semibold'
-                      : 'text-slate-600 hover:text-slate-900'
-                  }`}
-                >
-                  Sign In
-                </button>
-
-                <button
-                  onClick={() => onNavigate('register')}
-                  className="px-3.5 py-1.5 bg-amber-600 hover:bg-amber-700 text-white rounded-lg text-sm font-medium shadow-xs transition-colors"
-                >
-                  Register
-                </button>
-              </div>
-            )}
+          {/* Mobile & Tablet Hamburger Controls (< 1024px) */}
+          <div className="flex lg:hidden items-center gap-2 shrink-0">
+            <button
+              type="button"
+              onClick={() => go('login')}
+              className="px-3 py-1.5 rounded-lg text-xs font-semibold text-indigo-700 bg-indigo-50 border border-indigo-200 whitespace-nowrap"
+            >
+              Sign In
+            </button>
+            <button
+              type="button"
+              onClick={() => setMobileOpen(!mobileOpen)}
+              aria-label="Toggle navigation menu"
+              aria-expanded={mobileOpen}
+              className="p-2 rounded-lg text-slate-600 hover:text-slate-900 hover:bg-slate-100 transition-colors"
+            >
+              {mobileOpen ? <X className="w-5 h-5" /> : <Menu className="w-5 h-5" />}
+            </button>
           </div>
         </div>
       </div>
+
+      {/* Mobile & Tablet Dropdown Menu */}
+      {mobileOpen && (
+        <div className="lg:hidden border-t border-slate-100 bg-white px-4 py-3 space-y-1.5 shadow-lg animate-ss-fade-in">
+          <button
+            type="button"
+            onClick={() => go('landing')}
+            className={`w-full text-left px-3 py-2.5 rounded-xl text-sm font-medium transition-colors ${
+              currentView === 'landing' ? 'bg-indigo-50 text-indigo-700 font-semibold' : 'text-slate-700 hover:bg-slate-50'
+            }`}
+          >
+            Home
+          </button>
+          <button
+            type="button"
+            onClick={scrollToFeatures}
+            className="w-full text-left px-3 py-2.5 rounded-xl text-sm font-medium text-slate-700 hover:bg-slate-50 transition-colors"
+          >
+            Features
+          </button>
+          <button
+            type="button"
+            onClick={() => go('diagnostics')}
+            className={`w-full text-left px-3 py-2.5 rounded-xl text-sm font-medium transition-colors flex items-center gap-2 ${
+              currentView === 'diagnostics' ? 'bg-indigo-50 text-indigo-700 font-semibold' : 'text-slate-700 hover:bg-slate-50'
+            }`}
+          >
+            <Activity className="w-4 h-4" />
+            <span>System Status</span>
+          </button>
+          <div className="pt-2 border-t border-slate-100 space-y-2">
+            <button
+              type="button"
+              onClick={handleTryDemo}
+              disabled={demoLoading}
+              className="w-full py-2.5 px-4 bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200 rounded-xl text-sm font-semibold flex items-center justify-center gap-1.5 disabled:opacity-60"
+            >
+              {demoLoading ? <Loader2 className="w-4 h-4 animate-spin" /> : <Sparkles className="w-4 h-4" />}
+              <span>Try Interactive Demo</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => go('register')}
+              className="w-full py-2.5 px-4 bg-gradient-to-r from-blue-600 to-indigo-600 text-white rounded-xl text-sm font-semibold shadow-sm flex items-center justify-center gap-1.5"
+            >
+              <span>Create Free Worker Account</span>
+              <ArrowRight className="w-4 h-4" />
+            </button>
+          </div>
+        </div>
+      )}
     </header>
   );
 };

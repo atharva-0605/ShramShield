@@ -50,7 +50,7 @@ const COMMON_OCCUPATIONS = [
   'Factory / Manufacturing Worker',
   'Agricultural Labourer',
   'Driver / Logistics Delivery',
-  'Street Vendor / Hawkish',
+  'Street Vendor / Hawker',
   'Carpenter / Painter / Plumber',
   'Electrician / Welder',
   'Security Guard',
@@ -59,7 +59,7 @@ const COMMON_OCCUPATIONS = [
 ];
 
 export const ProfileView: React.FC<ProfileViewProps> = ({ onNavigate }) => {
-  const { user, profile, updateProfile, isNewUser } = useAuth();
+  const { user, profile, updateProfile, isNewUser, isDemo } = useAuth();
 
   const [formData, setFormData] = useState<WorkerProfileInput>({
     fullName: '',
@@ -128,37 +128,42 @@ export const ProfileView: React.FC<ProfileViewProps> = ({ onNavigate }) => {
     <div className="max-w-4xl mx-auto px-4 py-8 sm:px-6">
       <div className="bg-white border border-slate-200 rounded-2xl shadow-xs overflow-hidden">
         {/* Banner */}
-        <div className="bg-gradient-to-r from-amber-600 to-amber-700 p-6 sm:p-8 text-white">
+        <div className="bg-gradient-to-r from-blue-600 to-indigo-700 p-5 sm:p-8 text-white">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-            <div className="flex items-center gap-4">
-              <div className="w-14 h-14 rounded-2xl bg-white/10 backdrop-blur-xs border border-white/20 flex items-center justify-center text-white shrink-0">
-                <User className="w-7 h-7" />
+            <div className="flex items-start sm:items-center gap-4 min-w-0">
+              <div className="w-12 h-12 sm:w-14 sm:h-14 rounded-2xl bg-white/15 backdrop-blur-xs border border-white/25 flex items-center justify-center text-white shrink-0">
+                <User className="w-6 h-6 sm:w-7 sm:h-7" />
               </div>
-              <div>
-                <h1 className="text-2xl font-bold tracking-tight">Worker Profile & Identity</h1>
-                <p className="text-amber-100 text-sm mt-0.5">
-                  Linked securely to your verified UID: <span className="font-mono text-xs opacity-90">{user?.uid}</span>
+              <div className="min-w-0">
+                <h1 className="text-xl sm:text-2xl font-bold tracking-tight">Worker Profile &amp; Preferences</h1>
+                <p className="text-indigo-100 text-xs sm:text-sm mt-0.5">
+                  Manage your preferred language, work location, and personal details for records and drafts.
                 </p>
               </div>
             </div>
-            {profile && (
-              <div className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-emerald-500/20 border border-emerald-300/40 text-emerald-100 text-xs font-medium self-start sm:self-auto">
-                <ShieldCheck className="w-4 h-4 text-emerald-300" />
-                <span>Firestore Verified</span>
+            {isDemo ? (
+              <div className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-amber-400/20 border border-amber-300/50 text-amber-100 text-xs font-semibold self-start sm:self-auto whitespace-nowrap shrink-0">
+                <ShieldCheck className="w-4 h-4 text-amber-300 shrink-0" />
+                <span>Demo Session</span>
               </div>
-            )}
+            ) : profile ? (
+              <div className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-emerald-500/20 border border-emerald-300/40 text-emerald-100 text-xs font-medium self-start sm:self-auto whitespace-nowrap shrink-0">
+                <ShieldCheck className="w-4 h-4 text-emerald-300 shrink-0" />
+                <span>Profile Saved</span>
+              </div>
+            ) : null}
           </div>
         </div>
 
         {/* Alerts */}
         <div className="p-6 sm:p-8 space-y-6">
           {isNewUser && (
-            <div className="p-4 bg-amber-50 border border-amber-200 rounded-xl flex items-start gap-3 text-amber-900 text-sm">
-              <AlertCircle className="w-5 h-5 text-amber-600 shrink-0 mt-0.5" />
+            <div className="p-4 bg-indigo-50 border border-indigo-200 rounded-xl flex items-start gap-3 text-indigo-900 text-sm">
+              <AlertCircle className="w-5 h-5 text-indigo-600 shrink-0 mt-0.5" />
               <div>
                 <p className="font-semibold">Welcome to ShramShield AI!</p>
-                <p className="text-amber-800 text-xs mt-0.5">
-                  Please complete your worker profile below. This informs statutory minimum wage lookups and legal aid protections for your state and occupation.
+                <p className="text-indigo-800 text-xs mt-0.5">
+                  Please complete your worker profile below. This configures your preferred language, regional work context, and worker details for employment records and grievance drafts.
                 </p>
               </div>
             </div>
@@ -205,14 +210,20 @@ export const ProfileView: React.FC<ProfileViewProps> = ({ onNavigate }) => {
 
                 {/* Email (Readonly) */}
                 <div>
-                  <label className="block text-xs font-semibold text-slate-700 uppercase tracking-wider mb-1.5">
-                    Verified Account Email
+                  <label className="block text-xs font-semibold text-slate-700 uppercase tracking-wider mb-1.5 flex items-center justify-between gap-2">
+                    <span>Account Email</span>
+                    {user?.emailVerified && !isDemo && (
+                      <span className="inline-flex items-center gap-1 text-[10px] font-semibold px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 normal-case tracking-normal">
+                        <CheckCircle2 className="w-3 h-3" />
+                        Email Verified
+                      </span>
+                    )}
                   </label>
                   <input
                     type="email"
                     disabled
-                    value={user?.email || ''}
-                    className="w-full px-3.5 py-2.5 text-sm bg-slate-100 border border-slate-200 rounded-xl text-slate-500 cursor-not-allowed"
+                    value={isDemo ? 'Interactive Demo Sandbox (Fictional)' : user?.email || ''}
+                    className="w-full px-3.5 py-2.5 text-sm bg-slate-100 border border-slate-200 rounded-xl text-slate-600 cursor-not-allowed"
                   />
                 </div>
 
@@ -354,8 +365,8 @@ export const ProfileView: React.FC<ProfileViewProps> = ({ onNavigate }) => {
 
             {/* Actions */}
             <div className="pt-4 flex flex-col sm:flex-row items-center justify-between gap-3 border-t border-slate-100">
-              <p className="text-xs text-slate-500">
-                Data is encrypted and stored in Firestore with restricted worker-level isolation.
+              <p className="text-xs text-slate-600">
+                Saved privately to your account with per-worker access controls.
               </p>
               <div className="flex items-center gap-3 w-full sm:w-auto">
                 {profile && (
@@ -370,7 +381,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({ onNavigate }) => {
                 <button
                   type="submit"
                   disabled={saving}
-                  className="w-full sm:w-auto px-5 py-2.5 bg-amber-600 hover:bg-amber-700 text-white font-medium text-sm rounded-xl shadow-xs transition-colors flex items-center justify-center gap-2 disabled:opacity-60"
+                  className="w-full sm:w-auto px-5 py-2.5 bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-700 hover:to-indigo-700 text-white font-medium text-sm rounded-xl shadow-xs transition-colors flex items-center justify-center gap-2 disabled:opacity-60"
                 >
                   {saving ? (
                     <>

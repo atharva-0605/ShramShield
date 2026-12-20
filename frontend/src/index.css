@@ -1,8 +1,151 @@
 @import "tailwindcss";
 
+@theme {
+  --font-sans: "Inter", "Noto Sans Devanagari", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+}
+
 @layer base {
+  html {
+    scroll-behavior: smooth;
+    -webkit-text-size-adjust: 100%;
+  }
+
   body {
-    @apply bg-slate-50 text-slate-900 antialiased min-h-screen;
-    font-family: system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, Ubuntu, Cantarell, sans-serif;
+    @apply bg-[#f8fafc] text-slate-900 antialiased min-h-screen;
+    font-family: var(--font-sans);
+    overflow-x: clip;
+  }
+
+  button,
+  a,
+  input,
+  select,
+  textarea {
+    @apply focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500/40 focus-visible:ring-offset-1;
+  }
+
+  button:not(:disabled),
+  a[href] {
+    cursor: pointer;
+  }
+}
+
+/* Lightweight SaaS animations */
+@keyframes ss-fade-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes ss-fade-in-up {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes ss-slide-in-left {
+  from {
+    transform: translateX(-100%);
+  }
+  to {
+    transform: translateX(0);
+  }
+}
+
+@keyframes ss-pulse-soft {
+  0%, 100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.65;
+  }
+}
+
+.animate-ss-fade-in {
+  animation: ss-fade-in 0.28s ease-out both;
+}
+
+.animate-ss-fade-in-up {
+  animation: ss-fade-in-up 0.42s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.animate-ss-slide-in-left {
+  animation: ss-slide-in-left 0.24s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.animate-ss-pulse-soft {
+  animation: ss-pulse-soft 2.2s ease-in-out infinite;
+}
+
+.delay-75 {
+  animation-delay: 75ms;
+}
+.delay-150 {
+  animation-delay: 150ms;
+}
+.delay-225 {
+  animation-delay: 225ms;
+}
+
+/* Subtle dot pattern for hero & auth split panels */
+.bg-grid-subtle {
+  background-image: radial-gradient(rgba(79, 70, 229, 0.09) 1px, transparent 1px);
+  background-size: 22px 22px;
+}
+
+/* Clean custom scrollbars */
+.ss-scroll::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+.ss-scroll::-webkit-scrollbar-track {
+  background: transparent;
+}
+.ss-scroll::-webkit-scrollbar-thumb {
+  background-color: rgba(148, 163, 184, 0.45);
+  border-radius: 9999px;
+}
+.ss-scroll::-webkit-scrollbar-thumb:hover {
+  background-color: rgba(100, 116, 139, 0.65);
+}
+
+/* Reduced motion support */
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+  .animate-ss-fade-in,
+  .animate-ss-fade-in-up,
+  .animate-ss-slide-in-left,
+  .animate-ss-pulse-soft {
+    animation: none !important;
+    transition: none !important;
+  }
+  * {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+
+/* Clean print styles for Grievance drafts */
+@media print {
+  aside,
+  header,
+  footer,
+  .no-print {
+    display: none !important;
+  }
+  main {
+    padding: 0 !important;
+    margin: 0 !important;
   }
 }

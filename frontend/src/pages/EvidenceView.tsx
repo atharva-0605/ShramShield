@@ -30,6 +30,7 @@ import {
 } from 'lucide-react';
 import { evidenceService } from '../services/evidence.service';
 import { recordsService } from '../services/records.service';
+import { useAuth } from '../context/AuthContext';
 import type {
   EvidenceAnalysisData,
   EvidenceDocumentType,
@@ -43,6 +44,7 @@ interface EvidenceViewProps {
 }
 
 export const EvidenceView: React.FC<EvidenceViewProps> = ({ onNavigate }) => {
+  const { idToken, isDemo, demoRefreshNonce } = useAuth();
   // Navigation / Tabs state
   const [activeTab, setActiveTab] = useState<'upload' | 'vault'>('upload');
 
@@ -91,13 +93,21 @@ export const EvidenceView: React.FC<EvidenceViewProps> = ({ onNavigate }) => {
 
   // Fetch employments for record linking dropdown
   useEffect(() => {
+    if (!idToken) return;
     recordsService
-      .getEmployments(100)
+      .getEmployments(100, idToken)
       .then((res) => {
         if (res && res.items) setEmployments(res.items);
       })
       .catch((err) => console.warn('Could not load employments for linking:', err));
-  }, []);
+  }, [idToken, demoRefreshNonce]);
+
+  useEffect(() => {
+    if (activeTab === 'vault' && idToken) {
+      loadVaultRecords();
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [demoRefreshNonce]);
 
   // Fetch Evidence Vault records
   const loadVaultRecords = async () => {
@@ -184,6 +194,65 @@ export const EvidenceView: React.FC<EvidenceViewProps> = ({ onNavigate }) => {
     setIsDragOver(false);
     if (e.dataTransfer.files && e.dataTransfer.files[0]) {
       handleFileSelect(e.dataTransfer.files[0]);
+    }
+  };
+
+  // Generate a crisp fictional Ramesh Kumar wage slip PNG in-browser for live Gemini Vision demo testing
+  const handleLoadSampleWageSlip = () => {
+    try {
+      const canvas = document.createElement('canvas');
+      canvas.width = 760;
+      canvas.height = 480;
+      const ctx = canvas.getContext('2d');
+      if (!ctx) return;
+
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+      ctx.strokeStyle = '#334155';
+      ctx.lineWidth = 3;
+      ctx.strokeRect(20, 20, 720, 440);
+
+      ctx.fillStyle = '#1e3a8a';
+      ctx.fillRect(20, 20, 720, 68);
+      ctx.fillStyle = '#ffffff';
+      ctx.font = 'bold 24px sans-serif';
+      ctx.fillText('SUNRISE CONSTRUCTION — WEEKLY WAGE SLIP (SAMPLE)', 42, 62);
+
+      ctx.fillStyle = '#0f172a';
+      ctx.font = 'bold 17px sans-serif';
+      ctx.fillText('Worker Name: Ramesh Kumar', 44, 128);
+      ctx.fillText('Occupation: Construction Worker', 420, 128);
+      ctx.font = '16px sans-serif';
+      ctx.fillText('Site: Andheri West Metro Site, Mumbai, Maharashtra', 44, 162);
+      ctx.fillText('Period: 07 Dec 2026 to 12 Dec 2026 (6 Working Days)', 44, 194);
+
+      ctx.strokeStyle = '#cbd5e1';
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.moveTo(40, 216);
+      ctx.lineTo(720, 216);
+      ctx.stroke();
+
+      ctx.font = '16px sans-serif';
+      ctx.fillText('Agreed Daily Wage: Rs. 800 / day (8 Regular Hours/day)', 44, 250);
+      ctx.fillText('Regular Hours Worked: 48 hrs  ->  Rs. 4,800', 44, 282);
+      ctx.fillText('Overtime Worked: 4 hrs @ Rs. 150 / hr  ->  Rs. 600', 44, 314);
+      ctx.font = 'bold 17px sans-serif';
+      ctx.fillText('Total Expected Wages: Rs. 5,400', 44, 352);
+
+      ctx.fillStyle = '#047857';
+      ctx.fillText('Amount Paid via UPI (13 Dec 2026, Ref: UPI-998821): Rs. 3,000', 44, 388);
+      ctx.fillStyle = '#b45309';
+      ctx.font = '15px sans-serif';
+      ctx.fillText('Promised Next Week (Unpaid): Rs. 1,000  |  Balance Remaining: Rs. 2,400', 44, 422);
+
+      canvas.toBlob((blob) => {
+        if (!blob) return;
+        const file = new File([blob], 'fictional_sunrise_wage_slip_demo.png', { type: 'image/png' });
+        handleFileSelect(file);
+      }, 'image/png');
+    } catch {
+      setError('Unable to generate sample wage slip image in this browser.');
     }
   };
 
@@ -369,46 +438,46 @@ export const EvidenceView: React.FC<EvidenceViewProps> = ({ onNavigate }) => {
               <FileText className="w-6 h-6" />
             </div>
             <div>
-              <h1 className="text-2xl font-bold text-slate-900">Evidence Vault & AI Extraction</h1>
-              <p className="text-sm text-slate-500">
-                Upload wage slips, WhatsApp chat screenshots, or diaries to extract and preserve verified dispute evidence
+              <h1 className="text-xl sm:text-2xl font-extrabold text-slate-900 tracking-tight">Evidence Vault &amp; AI Extraction</h1>
+              <p className="text-xs sm:text-sm text-slate-500">
+                Upload wage slips, WhatsApp screenshots, or diaries for in-memory extraction and SHA-256 metadata preservation
               </p>
             </div>
           </div>
         </div>
 
         {/* Tab & Navigation Actions */}
-        <div className="flex items-center gap-3">
+        <div className="flex flex-wrap items-center gap-2.5">
           {onNavigate && (
             <button
               type="button"
               onClick={() => onNavigate('records')}
-              className="px-3.5 py-2 text-xs font-semibold text-slate-700 bg-white border border-slate-200 rounded-xl hover:bg-slate-50 shadow-xs transition-colors flex items-center gap-1.5"
+              className="px-3.5 py-2 text-xs font-semibold text-slate-700 bg-white border border-slate-200 rounded-xl hover:bg-slate-50 shadow-2xs transition-colors flex items-center gap-1.5 whitespace-nowrap"
             >
               <Layers className="w-3.5 h-3.5 text-slate-500" />
               <span>View All Records</span>
             </button>
           )}
 
-          <div className="flex items-center p-1 bg-slate-100 rounded-xl border border-slate-200 shrink-0">
+          <div className="flex items-center p-1 bg-slate-100 rounded-xl border border-slate-200/80">
             <button
               type="button"
               onClick={() => setActiveTab('upload')}
-              className={`flex items-center gap-2 px-4 py-2 rounded-lg text-xs font-semibold transition-all ${
+              className={`flex items-center gap-2 px-3.5 py-2 rounded-lg text-xs font-semibold transition-all whitespace-nowrap ${
                 activeTab === 'upload'
-                  ? 'bg-white text-slate-900 shadow-xs border border-slate-200/60'
+                  ? 'bg-white text-indigo-700 shadow-xs border border-slate-200/60'
                   : 'text-slate-600 hover:text-slate-900'
               }`}
             >
               <UploadCloud className="w-4 h-4" />
-              <span>Upload & Extract</span>
+              <span>Upload &amp; Extract</span>
             </button>
             <button
               type="button"
               onClick={() => setActiveTab('vault')}
-              className={`flex items-center gap-2 px-4 py-2 rounded-lg text-xs font-semibold transition-all ${
+              className={`flex items-center gap-2 px-3.5 py-2 rounded-lg text-xs font-semibold transition-all whitespace-nowrap ${
                 activeTab === 'vault'
-                  ? 'bg-white text-slate-900 shadow-xs border border-slate-200/60'
+                  ? 'bg-white text-indigo-700 shadow-xs border border-slate-200/60'
                   : 'text-slate-600 hover:text-slate-900'
               }`}
             >
@@ -429,20 +498,21 @@ export const EvidenceView: React.FC<EvidenceViewProps> = ({ onNavigate }) => {
          ========================================================================= */}
       {activeTab === 'upload' && (
         <div className="space-y-8">
-          {/* Privacy Guarantee Disclosure Banner */}
+          {/* Honest File Handling & Hash Disclosure Banner */}
           <div className="bg-gradient-to-r from-blue-50 via-indigo-50 to-slate-50 border border-blue-200 rounded-2xl p-4 sm:p-5 shadow-xs flex items-start gap-3.5">
             <div className="p-2 bg-white text-blue-700 rounded-xl shadow-xs border border-blue-100 shrink-0">
               <Lock className="w-5 h-5" />
             </div>
             <div className="space-y-1">
               <h3 className="text-sm font-semibold text-blue-900">
-                Privacy & In-Memory Protection Guarantee
+                Document Handling, AI Processing &amp; Integrity Hash Notice
               </h3>
-              <p className="text-xs text-blue-800 leading-relaxed">
-                Your uploaded documents are processed <strong>strictly in memory</strong> by Google Gemini Multimodal AI.
-                Original files are <strong>never stored on cloud servers</strong> and are discarded immediately after analysis.
-                When you confirm, ShramShield securely saves your verified metadata and an unforgeable SHA-256 fingerprint in your Evidence Vault.
-                Always retain your original documents.
+              <p className="text-xs text-blue-900/90 leading-relaxed">
+                With your consent, uploaded files are sent to <strong>Google Gemini</strong> for temporary extraction.{' '}
+                <strong>ShramShield does not permanently store original uploaded files</strong>—when you confirm, only your{' '}
+                <strong>worker-confirmed metadata</strong> and a <strong>SHA-256 file integrity hash</strong> are saved in your Evidence Vault.
+                A SHA-256 hash identifies a specific file byte-for-byte, but does not independently verify document authenticity.{' '}
+                <strong>Always keep your original paper or digital documents safely.</strong>
               </p>
             </div>
           </div>
@@ -562,6 +632,20 @@ export const EvidenceView: React.FC<EvidenceViewProps> = ({ onNavigate }) => {
                   )}
                 </div>
 
+                {/* Demo / Quick Test Fictional Wage Slip Button */}
+                <button
+                  type="button"
+                  onClick={handleLoadSampleWageSlip}
+                  className="w-full py-2.5 px-3 bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200 rounded-xl text-xs font-semibold flex items-center justify-center gap-2 transition-colors"
+                >
+                  <Sparkles className="w-3.5 h-3.5 shrink-0" />
+                  <span>
+                    {isDemo
+                      ? 'Load Fictional Sample Wage Slip (PNG) for Live AI Test'
+                      : 'Try With Fictional Sample Wage Slip (PNG)'}
+                  </span>
+                </button>
+
                 {/* Camera Capture Alternative */}
                 <div className="flex items-center gap-2">
                   <input
@@ -633,8 +717,8 @@ export const EvidenceView: React.FC<EvidenceViewProps> = ({ onNavigate }) => {
                       className="mt-0.5 rounded border-slate-300 text-blue-600 focus:ring-blue-500 w-4 h-4 cursor-pointer"
                     />
                     <span className="text-xs text-slate-600 leading-relaxed">
-                      I consent to temporary in-memory AI extraction of wage and attendance data from this document.
-                      I understand the original file is never permanently retained.
+                      I consent to sending this document to Google Gemini for temporary extraction. I understand ShramShield
+                      does not permanently retain original files, and I will keep my original copy.
                     </span>
                   </label>
                 </div>

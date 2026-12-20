@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect, useRef, useMemo } from 'react';
 import { useAuth } from '../context/AuthContext';
 import { useAudioRecorder } from '../hooks/useAudioRecorder';
 import {
@@ -13,6 +13,7 @@ import type {
   EmploymentRecord,
   BatchConfirmationRequest,
   BatchConfirmationResponse,
+  InputSource,
 } from '../types/records.types';
 import type {
   ExtractionResponse,
@@ -20,6 +21,13 @@ import type {
   ExtractedAttendance,
   ExtractedPayment,
 } from '../types/extraction.types';
+import {
+  formatRupeesFromPaise,
+  formatWageUnitSuffix,
+  formatLanguageLabel,
+  formatInputSource,
+  findMatchingEmployments,
+} from '../utils/formatters';
 import {
   Mic,
   Square,
@@ -33,27 +41,82 @@ import {
   Copy,
   Check,
   Globe2,
-  Clock,
-  Radio,
   FileAudio,
   HelpCircle,
   Briefcase,
   Calendar,
   IndianRupee,
   Save,
-  Layers,
   AlertTriangle,
+  RefreshCw,
+  Link2,
+  ArrowRight,
+  Loader2,
 } from 'lucide-react';
 
-export const VoiceLoggingView: React.FC = () => {
-  const { idToken, profile } = useAuth();
-  const [activeTab, setActiveTab] = useState<'record' | 'upload' | 'text'>('record');
+interface VoiceLoggingViewProps {
+  onNavigate?: (view: string) => void;
+}
+
+const SAMPLE_LOGS = [
+  {
+    lang: 'English',
+    label: 'Agreement + Hours',
+    text: 'I started working as a Construction Worker for Sunrise Construction in Mumbai, Maharashtra at ₹800 per day for 8 regular hours and ₹150 per hour overtime. Today I worked 8 regular hours and 2 hours overtime.',
+  },
+  {
+    lang: 'हिंदी',
+    label: 'हाज़िरी व भुगतान',
+    text: 'आज सनराइज कंस्ट्रक्शन में मैंने 8 घंटे सामान्य काम और 2 घंटे ओवरटाइम किया। ठेकेदार ने 1500 रुपये यूपीआई से दिए और 500 रुपये शुक्रवार को देने का वादा किया।',
+  },
+  {
+    lang: 'मराठी',
+    label: 'कामाची नोंद',
+    text: 'मी सनराईज कन्स्ट्रक्शन मुंबई येथे बांधकाम मजूर म्हणून ₹800 रोजंदारीवर काम करतो. आज मी 8 तास नियमित काम आणि 1 तास ओव्हरटाइम केला.',
+  },
+];
+
+function generateIdempotencyKey(): string {
+  if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
+    return crypto.randomUUID();
+  }
+  return `ss_${Date.now()}_${Math.random().toString(36).slice(2, 10)}`;
+}
+
+export const VoiceLoggingView: React.FC<VoiceLoggingViewProps> = ({ onNavigate }) => {
+  const { user, idToken, profile, isDemo, demoRefreshNonce } = useAuth();
+  const [activeTab, setActiveTab] = useState<'record' | 'upload' | 'text'>(() => {
+    try {
+      if (sessionStorage.getItem('shramshield_voice_tab') === 'text') {
+        sessionStorage.removeItem('shramshield_voice_tab');
+        return 'text';
+      }
+    } catch {
+      // ignore
+    }
+    return 'record';
+  });
+
+  // Automatically switch to Manual Text mode when triggered by Demo Walkthrough Step 2
+  useEffect(() => {
+    const onDemoText = () => {
+      try {
+        sessionStorage.removeItem('shramshield_voice_tab');
+      } catch {
+        // ignore
+      }
+      setActiveTab('text');
+      setErrorMessage(null);
+    };
+    window.addEventListener('shramshield:demo-voice-text', onDemoText);
+    return () => window.removeEventListener('shramshield:demo-voice-text', onDemoText);
+  }, []);
 
   // Language hint
   const [languageHint, setLanguageHint] = useState<'auto' | 'en' | 'hi' | 'mr'>('auto');
 
-  // Consent state
-  const [userConsent, setUserConsent] = useState<boolean>(true);
+  // Privacy consent — ALWAYS unchecked by default
+  const [userConsent, setUserConsent] = useState<boolean>(false);
 
   // Audio Recorder Hook
   const {
@@ -80,53 +143,121 @@ export const VoiceLoggingView: React.FC = () => {
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [successMessage, setSuccessMessage] = useState<string | null>(null);
 
-  // Result state
+  // Input result state
   const [transcriptText, setTranscriptText] = useState<string>('');
+  const [lastInputSource, setLastInputSource] = useState<InputSource>('manual_text');
   const [detectedLanguage, setDetectedLanguage] = useState<string | null>(null);
   const [confidence, setConfidence] = useState<'high' | 'medium' | 'low' | null>(null);
   const [wordCount, setWordCount] = useState<number>(0);
   const [summary, setSummary] = useState<string | null>(null);
   const [copied, setCopied] = useState<boolean>(false);
 
-  // Phase 3.2 Extraction States
+  // Extraction States
   const [isExtracting, setIsExtracting] = useState<boolean>(false);
   const [extractionResult, setExtractionResult] = useState<ExtractionResponse | null>(null);
   const [editableAttendance, setEditableAttendance] = useState<ExtractedAttendance | null>(null);
   const [editablePayment, setEditablePayment] = useState<ExtractedPayment | null>(null);
   const [editableAgreement, setEditableAgreement] = useState<ExtractedAgreement | null>(null);
 
-  // Phase 3.3 Confirmation & Persistence States
+  // Existing Employments + Linking States
   const [employmentsList, setEmploymentsList] = useState<EmploymentRecord[]>([]);
+  const [loadingEmployments, setLoadingEmployments] = useState<boolean>(false);
+  const [employmentsError, setEmploymentsError] = useState<string | null>(null);
   const [selectedEmploymentOption, setSelectedEmploymentOption] = useState<string>('new');
+  const [appliedMatchNotice, setAppliedMatchNotice] = useState<string | null>(null);
+
+  // Confirmation & Duplicate Prevention States
   const [isPromisedPayment, setIsPromisedPayment] = useState<boolean>(false);
+  const [draftIdempotencyKey, setDraftIdempotencyKey] = useState<string>(() => generateIdempotencyKey());
   const [isSavingRecords, setIsSavingRecords] = useState<boolean>(false);
+  const isSavingRef = useRef<boolean>(false);
   const [saveResponse, setSaveResponse] = useState<BatchConfirmationResponse | null>(null);
   const [saveError, setSaveError] = useState<string | null>(null);
 
-  // Fetch active employments for linking
-  React.useEffect(() => {
-    if (idToken) {
-      recordsService
-        .getEmployments()
-        .then((res) => {
-          if (res && res.items) {
-            setEmploymentsList(res.items);
-          }
-        })
-        .catch((err) => {
-          console.warn('Could not pre-load employments:', err);
-        });
+  // Reliably fetch active employments for linking
+  const fetchEmployments = async () => {
+    if (!user?.uid) return;
+    setLoadingEmployments(true);
+    setEmploymentsError(null);
+    try {
+      const res = await recordsService.getEmployments(50, idToken);
+      const items = Array.isArray(res?.items) ? res.items : [];
+      setEmploymentsList(items);
+    } catch (err: any) {
+      console.warn('[VoiceLoggingView] Failed to load employments:', err);
+      setEmploymentsError(err?.message || 'Unable to load existing employment agreements.');
+    } finally {
+      setLoadingEmployments(false);
     }
-  }, [idToken]);
+  };
 
-  // Format timer MM:SS
+  useEffect(() => {
+    fetchEmployments();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [user?.uid, idToken, demoRefreshNonce]);
+
+  // EN / HI / MR Employer Matching Suggestions
+  const employerSuggestions = useMemo(() => {
+    if (!extractionResult || employmentsList.length === 0) return [];
+    const candidates = [
+      editableAgreement?.employerName?.value,
+      editableAgreement?.workplaceName?.value,
+      editableAttendance?.contractorName?.value,
+      editableAttendance?.siteName?.value,
+      editablePayment?.payerName?.value,
+    ];
+    return findMatchingEmployments(candidates, employmentsList);
+  }, [extractionResult, editableAgreement, editableAttendance, editablePayment, employmentsList]);
+
+  const selectedExistingEmployment = useMemo(
+    () => employmentsList.find((e) => e.id === selectedEmploymentOption) || null,
+    [employmentsList, selectedEmploymentOption]
+  );
+
+  // Apply suggested employer link & auto-fill missing details with worker confirmation
+  const handleApplyEmployerSuggestion = (emp: EmploymentRecord) => {
+    setSelectedEmploymentOption(emp.id);
+    if (editableAttendance) {
+      setEditableAttendance({
+        ...editableAttendance,
+        contractorName: {
+          ...editableAttendance.contractorName,
+          value: editableAttendance.contractorName?.value || emp.employerName,
+          source: editableAttendance.contractorName?.value ? editableAttendance.contractorName.source : 'inferred',
+        },
+        siteName: {
+          ...editableAttendance.siteName,
+          value: editableAttendance.siteName?.value || emp.workplaceName,
+          source: editableAttendance.siteName?.value ? editableAttendance.siteName.source : 'inferred',
+        },
+        occupation: {
+          ...editableAttendance.occupation,
+          value: editableAttendance.occupation?.value || emp.occupation,
+          source: editableAttendance.occupation?.value ? editableAttendance.occupation.source : 'inferred',
+        },
+      });
+    }
+    if (editablePayment) {
+      setEditablePayment({
+        ...editablePayment,
+        payerName: {
+          ...editablePayment.payerName,
+          value: editablePayment.payerName?.value || emp.employerName,
+          source: editablePayment.payerName?.value ? editablePayment.payerName.source : 'inferred',
+        },
+      });
+    }
+    setAppliedMatchNotice(
+      `Linked to "${emp.employerName}" (${emp.occupation}) and filled missing workplace/contractor fields. Please review before confirming.`
+    );
+  };
+
   const formatTime = (seconds: number): string => {
     const mins = Math.floor(seconds / 60);
     const secs = seconds % 60;
     return `${mins.toString().padStart(2, '0')}:${secs.toString().padStart(2, '0')}`;
   };
 
-  // Handle uploaded file selection
   const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (file) {
@@ -139,22 +270,23 @@ export const VoiceLoggingView: React.FC = () => {
         return;
       }
       setUploadedFile(file);
-      if (uploadedAudioUrl) {
-        URL.revokeObjectURL(uploadedAudioUrl);
-      }
+      if (uploadedAudioUrl) URL.revokeObjectURL(uploadedAudioUrl);
       setUploadedAudioUrl(URL.createObjectURL(file));
       setErrorMessage(null);
     }
   };
 
-  // Handle Voice / Upload Transcription
-  const handleTranscribe = async (blobToTranscribe: Blob, durationSeconds: number) => {
+  const handleTranscribe = async (
+    blobToTranscribe: Blob,
+    durationSeconds: number,
+    source: 'voice_recording' | 'audio_upload'
+  ) => {
     if (!idToken) {
-      setErrorMessage('You must be signed in to transcribe audio.');
+      setErrorMessage('Please sign in to transcribe audio.');
       return;
     }
     if (!userConsent) {
-      setErrorMessage('Please grant consent to process your voice log with Gemini AI.');
+      setErrorMessage('Please check the consent box before sending audio to Google Gemini for transcription.');
       return;
     }
 
@@ -172,31 +304,40 @@ export const VoiceLoggingView: React.FC = () => {
       );
 
       if (!result.transcript) {
-        setErrorMessage('No intelligible speech detected in recording. Please speak closer to the microphone and try again.');
+        setErrorMessage('No clear speech was detected. Please speak closer to the microphone or try manual text entry.');
         setTranscriptText('');
       } else {
         setTranscriptText(result.transcript);
+        setLastInputSource(source);
         setDetectedLanguage(result.detectedLanguage);
         setConfidence(result.confidence);
         setWordCount(result.wordCount);
         setSummary(result.summary || null);
-        setSuccessMessage('Voice log transcribed successfully by Gemini AI!');
+        setExtractionResult(null);
+        setSaveResponse(null);
+        setSaveError(null);
+        setSuccessMessage(
+          source === 'voice_recording'
+            ? 'Voice recording transcribed. Review the text below and click Extract Structured Records.'
+            : 'Uploaded audio transcribed. Review the text below and click Extract Structured Records.'
+        );
       }
     } catch (err: any) {
-      setErrorMessage(err.message || 'Transcription failed. Please check your connection and retry.');
+      setErrorMessage(
+        err?.message || 'Audio transcription is temporarily unavailable. Your audio is still ready—please retry.'
+      );
     } finally {
       setIsProcessing(false);
     }
   };
 
-  // Handle Manual Text Processing
   const handleProcessText = async () => {
     if (!idToken) {
-      setErrorMessage('You must be signed in to process text.');
+      setErrorMessage('Please sign in to process work log text.');
       return;
     }
     if (!manualText.trim()) {
-      setErrorMessage('Please enter employment details before processing.');
+      setErrorMessage('Please enter your work, attendance, or payment details first.');
       return;
     }
 
@@ -207,14 +348,252 @@ export const VoiceLoggingView: React.FC = () => {
     try {
       const result: TextProcessingResult = await processTextInput(manualText, idToken);
       setTranscriptText(result.text);
+      setLastInputSource('manual_text');
       setDetectedLanguage(result.detectedLanguage);
       setConfidence('high');
       setWordCount(result.wordCount);
-      setSuccessMessage('Employment text validated successfully!');
+      setSummary(null);
+      setExtractionResult(null);
+      setSaveResponse(null);
+      setSaveError(null);
+      setSuccessMessage('Work details validated. Click Extract Structured Records to prepare your entry.');
     } catch (err: any) {
-      setErrorMessage(err.message || 'Text processing failed.');
+      setErrorMessage(err?.message || 'Unable to process text. Your entered text is preserved—please retry.');
     } finally {
       setIsProcessing(false);
+    }
+  };
+
+  const handleExtract = async () => {
+    if (!idToken) {
+      setErrorMessage('Please sign in to extract employment details.');
+      return;
+    }
+    if (!transcriptText.trim()) {
+      setErrorMessage('Enter or transcribe work details before running AI extraction.');
+      return;
+    }
+
+    setIsExtracting(true);
+    setErrorMessage(null);
+    setSaveError(null);
+    setSaveResponse(null);
+    setAppliedMatchNotice(null);
+
+    try {
+      const preferred = (profile?.preferredLanguage as 'en' | 'hi' | 'mr') || 'en';
+      const result = await extractionService.extractEmploymentDetails(idToken, {
+        transcript: transcriptText,
+        preferredLanguage: preferred,
+      });
+
+      setExtractionResult(result);
+      setEditableAttendance(result.attendance);
+      setEditablePayment(result.payment);
+      setEditableAgreement(result.agreement);
+
+      // Generate one stable idempotency key for this extracted draft
+      setDraftIdempotencyKey(generateIdempotencyKey());
+
+      // Auto-detect promised payment hint if mode is unpaid
+      if (result.payment?.paymentMode?.value === 'unpaid') {
+        setIsPromisedPayment(true);
+      } else {
+        setIsPromisedPayment(false);
+      }
+
+      // Smart default for employer linking: if no agreement was extracted and user has existing agreements,
+      // prefer linking to a fuzzy match or first active agreement (worker can change anytime)
+      if (!result.agreement && employmentsList.length > 0) {
+        const matches = findMatchingEmployments(
+          [
+            result.attendance?.contractorName?.value,
+            result.attendance?.siteName?.value,
+            result.payment?.payerName?.value,
+          ],
+          employmentsList
+        );
+        if (matches.length > 0) {
+          setSelectedEmploymentOption(matches[0].employment.id);
+        } else {
+          setSelectedEmploymentOption(employmentsList[0].id);
+        }
+      } else {
+        setSelectedEmploymentOption('new');
+      }
+
+      setSuccessMessage('Details extracted by Google Gemini. Review, edit if needed, and confirm before saving.');
+    } catch (err: any) {
+      setErrorMessage(
+        err?.message ||
+          'AI extraction encountered a temporary issue. Your text is preserved—please try clicking Extract again.'
+      );
+    } finally {
+      setIsExtracting(false);
+    }
+  };
+
+  const handleConfirmAndSave = async () => {
+    // Hard concurrency & duplicate-click lock
+    if (isSavingRef.current || isSavingRecords || saveResponse) {
+      return;
+    }
+    if (!idToken) {
+      setSaveError('Please sign in to save records.');
+      return;
+    }
+
+    setSaveError(null);
+
+    const hasNewAgreement = selectedEmploymentOption === 'new' && Boolean(editableAgreement);
+    if (!editableAttendance && !editablePayment && !hasNewAgreement) {
+      setSaveError('Please review at least one record (agreement, attendance, or payment) before saving.');
+      return;
+    }
+
+    // Validate Attendance (supports valid overtime-only logs with 0 regular hours + >0 overtime)
+    if (editableAttendance) {
+      if (!editableAttendance.workDate?.value) {
+        setSaveError('Work date is required for the attendance record.');
+        return;
+      }
+      const regHours = Number(editableAttendance.regularHours?.value ?? 0);
+      const otHours = Number(editableAttendance.overtimeHours?.value ?? 0);
+      if (Number.isNaN(regHours) || regHours < 0 || Number.isNaN(otHours) || otHours < 0) {
+        setSaveError('Working hours cannot be negative.');
+        return;
+      }
+      if (regHours === 0 && otHours === 0) {
+        setSaveError('Enter either regular hours or overtime hours greater than zero.');
+        return;
+      }
+      if (regHours + otHours > 24) {
+        setSaveError('Combined regular and overtime hours cannot exceed 24 hours in a single day.');
+        return;
+      }
+    }
+
+    // Validate New Employment Agreement
+    if (hasNewAgreement && editableAgreement) {
+      if (!editableAgreement.employerName?.value || editableAgreement.employerName.value.trim().length < 2) {
+        setSaveError('Employer or contractor name (at least 2 characters) is required.');
+        return;
+      }
+      const rateRupees = editableAgreement.agreedRateRupees?.value ?? 0;
+      if (!rateRupees || rateRupees <= 0) {
+        setSaveError('Agreed wage rate must be greater than ₹0.');
+        return;
+      }
+      if (!editableAgreement.startDate?.value) {
+        setSaveError('Start date is required for the employment agreement.');
+        return;
+      }
+    }
+
+    // Validate Payment
+    if (editablePayment) {
+      if (!editablePayment.paymentDate?.value) {
+        setSaveError('Payment date is required.');
+        return;
+      }
+      const amountRupees = editablePayment.amountPaidRupees?.value ?? 0;
+      if (!amountRupees || amountRupees <= 0) {
+        setSaveError('Payment amount must be greater than ₹0.');
+        return;
+      }
+    }
+
+    isSavingRef.current = true;
+    setIsSavingRecords(true);
+
+    try {
+      const linkedEmploymentId = selectedEmploymentOption !== 'new' ? selectedEmploymentOption : undefined;
+
+      const requestPayload: BatchConfirmationRequest = {
+        idempotencyKey: draftIdempotencyKey,
+        originalTranscript: transcriptText,
+        inputSource: lastInputSource,
+        selectedEmploymentId: linkedEmploymentId,
+        workerCorrections: {
+          confirmedAt: new Date().toISOString(),
+          languageUsed: detectedLanguage || 'en',
+          inputSource: lastInputSource,
+        },
+      };
+
+      if (hasNewAgreement && editableAgreement) {
+        const agreedRateRupees = Number(editableAgreement.agreedRateRupees?.value || 0);
+        const otRateRupees = editableAgreement.overtimeRateRupees?.value;
+        requestPayload.agreement = {
+          employerName: editableAgreement.employerName.value!.trim(),
+          workplaceName: editableAgreement.workplaceName?.value?.trim() || 'General Work Site',
+          workplaceDistrict: editableAgreement.workplaceDistrict?.value?.trim() || profile?.district || undefined,
+          workplaceState: editableAgreement.workplaceState?.value?.trim() || profile?.state || undefined,
+          occupation: editableAgreement.occupation?.value?.trim() || profile?.occupation || 'General Worker',
+          wageType: editableAgreement.wageType?.value || 'daily',
+          agreedRatePaise: Math.round(agreedRateRupees * 100),
+          standardHoursPerDay: editableAgreement.standardHoursPerDay?.value || undefined,
+          overtimeRatePaise:
+            otRateRupees !== null && otRateRupees !== undefined && otRateRupees > 0
+              ? Math.round(Number(otRateRupees) * 100)
+              : undefined,
+          pieceRateUnit:
+            editableAgreement.wageType?.value === 'piece_rate'
+              ? editableAgreement.pieceRateUnit?.value?.trim() || undefined
+              : undefined,
+          startDate: editableAgreement.startDate.value!,
+          endDate: editableAgreement.endDate?.value || undefined,
+        };
+      }
+
+      if (editableAttendance) {
+        const regHours = Number(editableAttendance.regularHours?.value ?? 0);
+        const otHours = Number(editableAttendance.overtimeHours?.value ?? 0);
+        requestPayload.attendance = {
+          employmentId: linkedEmploymentId,
+          workDate: editableAttendance.workDate.value!,
+          regularHours: regHours,
+          overtimeHours: otHours,
+          status: regHours === 0 && otHours > 0 ? 'overtime_only' : 'present',
+          contractorName:
+            editableAttendance.contractorName?.value?.trim() ||
+            selectedExistingEmployment?.employerName ||
+            undefined,
+          siteName:
+            editableAttendance.siteName?.value?.trim() ||
+            selectedExistingEmployment?.workplaceName ||
+            undefined,
+        };
+      }
+
+      if (editablePayment) {
+        const amountPaise = Math.round(Number(editablePayment.amountPaidRupees?.value || 0) * 100);
+        requestPayload.payment = {
+          employmentId: linkedEmploymentId,
+          paymentDate: editablePayment.paymentDate.value!,
+          amountDuePaise: amountPaise,
+          amountPaidPaise: isPromisedPayment ? 0 : amountPaise,
+          paymentMode: isPromisedPayment ? 'unpaid' : editablePayment.paymentMode?.value || 'cash',
+          paymentStatus: isPromisedPayment ? 'pending' : 'full',
+          payerName:
+            editablePayment.payerName?.value?.trim() ||
+            selectedExistingEmployment?.employerName ||
+            undefined,
+          isPromisedPayment,
+        };
+      }
+
+      const response = await recordsService.confirmBatch(requestPayload, idToken);
+      setSaveResponse(response);
+      setSaveError(null);
+
+      // Refresh employments dropdown immediately so any new agreement appears right away
+      await fetchEmployments();
+    } catch (err: any) {
+      setSaveError(err?.message || 'Unable to save confirmed records. Please check your connection and retry.');
+    } finally {
+      isSavingRef.current = false;
+      setIsSavingRecords(false);
     }
   };
 
@@ -240,1355 +619,1195 @@ export const VoiceLoggingView: React.FC = () => {
     setEditableAgreement(null);
     setSaveResponse(null);
     setSaveError(null);
+    setAppliedMatchNotice(null);
+    setDraftIdempotencyKey(generateIdempotencyKey());
   };
 
-  // Phase 3.3: Worker Confirmation & Persistence Handler
-  const handleConfirmAndSave = async () => {
-    if (!idToken) {
-      setSaveError('You must be signed in to save employment records.');
-      return;
-    }
+  const step1Heading =
+    lastInputSource === 'voice_recording'
+      ? 'Voice Recording Transcribed'
+      : lastInputSource === 'audio_upload'
+      ? 'Uploaded Audio Transcribed'
+      : 'Work Log Text Ready';
 
-    setSaveError(null);
-
-    // Validation
-    if (!editableAttendance && !editablePayment && !editableAgreement && selectedEmploymentOption === 'new') {
-      setSaveError('At least one record (attendance, payment, or agreement) must be confirmed to save.');
-      return;
-    }
-
-    // Attendance validation
-    if (editableAttendance) {
-      if (!editableAttendance.workDate?.value) {
-        setSaveError('Work date is required for attendance.');
-        return;
-      }
-      if (!editableAttendance.regularHours?.value || editableAttendance.regularHours.value <= 0) {
-        setSaveError('Regular work hours must be explicitly specified and greater than zero.');
-        return;
-      }
-      if (editableAttendance.regularHours.value > 24) {
-        setSaveError('Regular work hours cannot exceed 24 hours per day.');
-        return;
-      }
-    }
-
-    // Agreement validation
-    const isNewAgreement = selectedEmploymentOption === 'new' && editableAgreement;
-    if (isNewAgreement) {
-      if (!editableAgreement.employerName?.value || editableAgreement.employerName.value.trim().length < 2) {
-        setSaveError('Employer/contractor name is required for a new agreement.');
-        return;
-      }
-      if (!editableAgreement.agreedRatePaise?.value || editableAgreement.agreedRatePaise.value <= 0) {
-        setSaveError('Agreed wage rate must be explicitly specified and greater than zero.');
-        return;
-      }
-      if (!editableAgreement.startDate?.value) {
-        setSaveError('Start date is required for employment agreement.');
-        return;
-      }
-    }
-
-    // Payment validation
-    if (editablePayment) {
-      if (!editablePayment.paymentDate?.value) {
-        setSaveError('Payment date is required.');
-        return;
-      }
-      const duePaise = editablePayment.amountPaidPaise?.value || 0;
-      if (duePaise <= 0) {
-        setSaveError('Payment amount must be greater than zero.');
-        return;
-      }
-    }
-
-    setIsSavingRecords(true);
-
-    try {
-      const idempotencyKey = typeof crypto !== 'undefined' && crypto.randomUUID
-        ? crypto.randomUUID()
-        : `idemp_${Date.now()}_${Math.random().toString(36).substring(2, 9)}`;
-
-      const requestPayload: BatchConfirmationRequest = {
-        idempotencyKey,
-        originalTranscript: transcriptText,
-        inputSource: activeTab === 'record' ? 'voice_recording' : 'manual_text',
-        selectedEmploymentId: selectedEmploymentOption !== 'new' ? selectedEmploymentOption : undefined,
-        workerCorrections: {
-          confirmedAt: new Date().toISOString(),
-          languageUsed: detectedLanguage,
-        },
-      };
-
-      if (isNewAgreement && editableAgreement) {
-        requestPayload.agreement = {
-          employerName: editableAgreement.employerName.value!.trim(),
-          workplaceName: editableAgreement.workplaceName.value?.trim() || 'General Work Site',
-          occupation: editableAgreement.occupation.value?.trim() || profile?.occupation || 'General Worker',
-          wageType: editableAgreement.wageType.value || 'daily',
-          agreedRatePaise: editableAgreement.agreedRatePaise.value!,
-          startDate: editableAgreement.startDate.value!,
-        };
-      }
-
-      if (editableAttendance) {
-        requestPayload.attendance = {
-          employmentId: selectedEmploymentOption !== 'new' ? selectedEmploymentOption : undefined,
-          workDate: editableAttendance.workDate.value!,
-          regularHours: editableAttendance.regularHours.value!,
-          overtimeHours: editableAttendance.overtimeHours?.value || 0,
-          contractorName: editableAttendance.contractorName?.value?.trim() || undefined,
-          siteName: editableAttendance.siteName?.value?.trim() || undefined,
-          notes: transcriptText ? `Spoken log: "${transcriptText}"` : undefined,
-        };
-      }
-
-      if (editablePayment) {
-        const rawAmountPaise = editablePayment.amountPaidPaise?.value || 0;
-        requestPayload.payment = {
-          employmentId: selectedEmploymentOption !== 'new' ? selectedEmploymentOption : undefined,
-          paymentDate: editablePayment.paymentDate.value!,
-          amountDuePaise: rawAmountPaise,
-          amountPaidPaise: isPromisedPayment ? 0 : rawAmountPaise,
-          paymentMode: isPromisedPayment ? 'unpaid' : (editablePayment.paymentMode?.value || 'cash'),
-          paymentStatus: isPromisedPayment ? 'pending' : 'full',
-          payerName: editablePayment.payerName?.value?.trim() || undefined,
-          isPromisedPayment,
-        };
-      }
-
-      const response = await recordsService.confirmBatch(requestPayload);
-      setSaveResponse(response);
-      setSaveError(null);
-
-      // Refresh employments list
-      const refreshed = await recordsService.getEmployments();
-      if (refreshed && refreshed.items) {
-        setEmploymentsList(refreshed.items);
-      }
-    } catch (err: any) {
-      setSaveError(err.message || 'Failed to save confirmed records. Please check your network and retry.');
-    } finally {
-      setIsSavingRecords(false);
-    }
-  };
-
-  // Phase 3.2: Handle Structured Extraction
-  const handleExtract = async () => {
-    if (!idToken) {
-      setErrorMessage('You must be signed in to extract employment details.');
-      return;
-    }
-    if (!transcriptText.trim()) {
-      setErrorMessage('No transcript available to extract. Record or enter employment notes first.');
-      return;
-    }
-
-    setIsExtracting(true);
-    setErrorMessage(null);
-
-    try {
-      const preferred = (profile?.preferredLanguage as 'en' | 'hi' | 'mr') || 'en';
-      const result = await extractionService.extractEmploymentDetails(idToken, {
-        transcript: transcriptText,
-        preferredLanguage: preferred,
-      });
-
-      setExtractionResult(result);
-      setEditableAttendance(result.attendance);
-      setEditablePayment(result.payment);
-      setEditableAgreement(result.agreement);
-      setSuccessMessage('Employment information structured and extracted by Gemini AI!');
-    } catch (err: any) {
-      setErrorMessage(err.message || 'Structured extraction failed. Please try again.');
-    } finally {
-      setIsExtracting(false);
-    }
-  };
-
-  const languageLabel = (langCode: string): string => {
-    switch (langCode) {
-      case 'hi':
-        return 'Hindi (हिंदी)';
-      case 'mr':
-        return 'Marathi (मराठी)';
-      case 'en':
-        return 'English';
-      case 'mixed':
-        return 'Mixed (Hinglish / Colloquial)';
-      default:
-        return 'Auto-Detected';
-    }
-  };
+  const step1TextLabel =
+    lastInputSource === 'manual_text' ? 'Editable Work Log Text' : 'Editable Transcript (Verify & Correct)';
 
   return (
-    <div className="max-w-4xl mx-auto px-4 sm:px-6 py-8">
+    <div className="max-w-4xl mx-auto px-4 sm:px-6 py-5 space-y-4">
       {/* Page Title & Context Header */}
-      <div className="mb-8">
-        <div className="flex items-center gap-3 mb-2">
-          <div className="w-10 h-10 rounded-xl bg-emerald-100 flex items-center justify-center text-emerald-700 shadow-xs">
-            <Mic className="w-5 h-5" />
+      <div className="bg-white border border-slate-200/80 rounded-2xl p-4 sm:p-5 shadow-2xs">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+          <div className="flex items-start sm:items-center gap-3.5">
+            <div className="w-11 h-11 rounded-2xl bg-gradient-to-br from-blue-600 to-indigo-600 flex items-center justify-center text-white shadow-sm shrink-0">
+              <Mic className="w-5 h-5" />
+            </div>
+            <div>
+              <h1 className="text-xl sm:text-2xl font-extrabold text-slate-900 tracking-tight">
+                Voice &amp; Text Work Logging
+              </h1>
+              <p className="text-xs sm:text-sm text-slate-600 mt-0.5 leading-relaxed">
+                Speak or type in English, Hindi, or Marathi. Review and confirm every extracted detail before saving.
+              </p>
+            </div>
           </div>
-          <div>
-            <h1 className="text-2xl font-bold text-slate-900 tracking-tight">
-              Voice-First Employment Recording
-            </h1>
-            <p className="text-sm text-slate-500">
-              Speak naturally in Hindi, Marathi, or English. Gemini AI captures your work hours, wages, and site details verbatim.
-            </p>
-          </div>
+          {onNavigate && (
+            <button
+              type="button"
+              onClick={() => onNavigate('records')}
+              className="px-3.5 py-2 bg-slate-50 hover:bg-slate-100 text-slate-700 border border-slate-200 rounded-xl text-xs font-semibold transition-colors flex items-center gap-1.5 self-start sm:self-center shrink-0"
+            >
+              <span>View Saved Records</span>
+              <ArrowRight className="w-3.5 h-3.5" />
+            </button>
+          )}
         </div>
 
-        {/* Worker Welcome Badge */}
         {profile && (
-          <div className="inline-flex items-center gap-2 mt-2 px-3 py-1 bg-slate-100 text-slate-700 rounded-lg text-xs font-medium">
-            <span>Worker: <strong>{profile.fullName}</strong></span>
-            <span>•</span>
-            <span>Trade: <strong>{profile.occupation}</strong></span>
-            <span>•</span>
-            <span>Location: <strong>{profile.district}, {profile.state}</strong></span>
+          <div className="flex flex-wrap items-center gap-2 mt-4 pt-3.5 border-t border-slate-100 text-xs text-slate-600">
+            <span className="px-2.5 py-1 bg-slate-50 border border-slate-200/80 rounded-lg font-medium">
+              Worker: <strong className="text-slate-900">{profile.fullName}</strong>
+            </span>
+            <span className="px-2.5 py-1 bg-slate-50 border border-slate-200/80 rounded-lg font-medium">
+              Occupation: <strong className="text-slate-900">{profile.occupation}</strong>
+            </span>
+            <span className="px-2.5 py-1 bg-slate-50 border border-slate-200/80 rounded-lg font-medium">
+              Location: <strong className="text-slate-900">{profile.district}, {profile.state}</strong>
+            </span>
+            <span className="px-2.5 py-1 bg-blue-50 border border-blue-200/80 text-blue-800 rounded-lg font-semibold">
+              {loadingEmployments
+                ? 'Loading agreements...'
+                : `${employmentsList.length} Saved ${employmentsList.length === 1 ? 'Agreement' : 'Agreements'}`}
+            </span>
           </div>
         )}
       </div>
 
       {/* Input Mode Selector Tabs */}
-      <div className="flex border-b border-slate-200 mb-6 bg-slate-50/50 p-1 rounded-xl">
+      <div className="grid grid-cols-1 sm:grid-cols-3 gap-1.5 bg-slate-100/90 border border-slate-200/80 p-1.5 rounded-2xl">
         <button
+          type="button"
           onClick={() => {
             setActiveTab('record');
             setErrorMessage(null);
           }}
-          className={`flex-1 flex items-center justify-center gap-2 py-3 px-4 rounded-lg text-sm font-semibold transition-all ${
+          className={`flex items-center justify-center gap-2 py-2.5 px-3 rounded-xl text-xs sm:text-sm font-semibold transition-all ${
             activeTab === 'record'
-              ? 'bg-white text-emerald-700 shadow-xs border border-slate-200/80'
+              ? 'bg-white text-indigo-700 shadow-xs border border-slate-200/80'
               : 'text-slate-600 hover:text-slate-900'
           }`}
         >
-          <Mic className="w-4 h-4" />
-          <span>Microphone Recording</span>
+          <Mic className="w-4 h-4 shrink-0" />
+          <span>Microphone</span>
         </button>
 
         <button
+          type="button"
           onClick={() => {
             setActiveTab('upload');
             setErrorMessage(null);
           }}
-          className={`flex-1 flex items-center justify-center gap-2 py-3 px-4 rounded-lg text-sm font-semibold transition-all ${
+          className={`flex items-center justify-center gap-2 py-2.5 px-3 rounded-xl text-xs sm:text-sm font-semibold transition-all ${
             activeTab === 'upload'
-              ? 'bg-white text-emerald-700 shadow-xs border border-slate-200/80'
+              ? 'bg-white text-indigo-700 shadow-xs border border-slate-200/80'
               : 'text-slate-600 hover:text-slate-900'
           }`}
         >
-          <Upload className="w-4 h-4" />
-          <span>Upload Audio File</span>
+          <Upload className="w-4 h-4 shrink-0" />
+          <span>Upload Audio</span>
         </button>
 
         <button
+          type="button"
           onClick={() => {
             setActiveTab('text');
             setErrorMessage(null);
           }}
-          className={`flex-1 flex items-center justify-center gap-2 py-3 px-4 rounded-lg text-sm font-semibold transition-all ${
+          className={`flex items-center justify-center gap-2 py-2.5 px-3 rounded-xl text-xs sm:text-sm font-semibold transition-all ${
             activeTab === 'text'
-              ? 'bg-white text-emerald-700 shadow-xs border border-slate-200/80'
+              ? 'bg-white text-indigo-700 shadow-xs border border-slate-200/80'
               : 'text-slate-600 hover:text-slate-900'
           }`}
         >
-          <FileText className="w-4 h-4" />
-          <span>Manual Text Input</span>
+          <FileText className="w-4 h-4 shrink-0" />
+          <span>Manual Text</span>
         </button>
       </div>
 
-      {/* Language Hint Selection */}
-      <div className="bg-white border border-slate-200 rounded-xl p-4 mb-6 shadow-xs flex flex-wrap items-center justify-between gap-4">
-        <div className="flex items-center gap-2 text-sm text-slate-700 font-medium">
-          <Globe2 className="w-4 h-4 text-emerald-600" />
-          <span>Spoken Language Hint:</span>
-        </div>
-        <div className="flex items-center gap-2 flex-wrap">
-          {(
-            [
-              { code: 'auto', label: 'Auto-Detect' },
-              { code: 'hi', label: 'हिंदी (Hindi)' },
-              { code: 'mr', label: 'मराठी (Marathi)' },
-              { code: 'en', label: 'English' },
-            ] as const
-          ).map((item) => (
-            <button
-              key={item.code}
-              type="button"
-              onClick={() => setLanguageHint(item.code)}
-              className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-all border ${
-                languageHint === item.code
-                  ? 'bg-emerald-50 text-emerald-800 border-emerald-300 ring-1 ring-emerald-400'
-                  : 'bg-slate-50 text-slate-600 border-slate-200 hover:bg-slate-100'
-              }`}
-            >
-              {item.label}
-            </button>
-          ))}
-        </div>
-      </div>
-
-      {/* Main Action Area based on Tab */}
-      <div className="bg-white border border-slate-200 rounded-2xl p-6 sm:p-8 shadow-xs mb-8">
-        {/* Tab 1: Live Voice Recording */}
-        {activeTab === 'record' && (
-          <div className="flex flex-col items-center text-center">
-            {/* Live Recording Visualizer & Status */}
-            <div className="my-4 relative">
-              {isRecording ? (
-                <div className="relative flex items-center justify-center">
-                  <div className="absolute w-36 h-36 rounded-full bg-red-100 animate-ping opacity-75" />
-                  <div className="absolute w-32 h-32 rounded-full bg-red-200 animate-pulse" />
-                  <button
-                    onClick={stopRecording}
-                    className="relative w-24 h-24 rounded-full bg-red-600 hover:bg-red-700 text-white flex flex-col items-center justify-center shadow-lg transition-transform transform active:scale-95"
-                    title="Stop Recording"
-                  >
-                    <Square className="w-8 h-8 fill-current mb-1" />
-                    <span className="text-xs font-bold uppercase tracking-wider">Stop</span>
-                  </button>
-                </div>
-              ) : (
-                <button
-                  onClick={startRecording}
-                  disabled={isProcessing}
-                  className="w-24 h-24 rounded-full bg-emerald-600 hover:bg-emerald-700 disabled:bg-slate-300 text-white flex flex-col items-center justify-center shadow-lg transition-all transform hover:scale-105 active:scale-95 group"
-                  title="Start Recording"
-                >
-                  <Mic className="w-8 h-8 mb-1 group-hover:animate-bounce" />
-                  <span className="text-xs font-bold uppercase tracking-wider">Record</span>
-                </button>
-              )}
-            </div>
-
-            {/* Timer Display */}
-            <div className="flex items-center gap-2 text-slate-700 font-mono text-lg font-bold my-2">
-              <Clock className="w-5 h-5 text-slate-400" />
-              <span>{formatTime(recordingTime)}</span>
-              {isRecording && (
-                <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-xs font-sans font-semibold bg-red-100 text-red-700 animate-pulse">
-                  <Radio className="w-3 h-3" />
-                  Recording Live
-                </span>
-              )}
-            </div>
-
-            <p className="text-xs text-slate-500 max-w-sm mt-1">
-              {isRecording
-                ? 'Speak clearly: your name, site location, contractor name, hours worked, and wage promised or paid.'
-                : 'Tap the green microphone button to start recording your daily work log.'}
-            </p>
-
-            {/* Recorded Audio Preview & Action Controls */}
-            {audioUrl && !isRecording && (
-              <div className="w-full max-w-md mt-6 p-4 bg-slate-50 border border-slate-200 rounded-xl flex flex-col items-center gap-3">
-                <div className="flex items-center justify-between w-full text-xs text-slate-500 font-medium">
-                  <span className="flex items-center gap-1.5">
-                    <FileAudio className="w-4 h-4 text-emerald-600" />
-                    Recorded Audio Clip ({recordingTime}s)
-                  </span>
-                  <div className="flex items-center gap-2">
-                    <button
-                      onClick={retryRecording}
-                      className="inline-flex items-center gap-1 text-slate-600 hover:text-slate-900"
-                      title="Re-record"
-                    >
-                      <RotateCcw className="w-3.5 h-3.5" />
-                      Re-record
-                    </button>
-                    <button
-                      onClick={cancelRecording}
-                      className="inline-flex items-center gap-1 text-red-600 hover:text-red-700"
-                      title="Discard audio"
-                    >
-                      <Trash2 className="w-3.5 h-3.5" />
-                      Discard
-                    </button>
-                  </div>
-                </div>
-
-                <audio controls src={audioUrl} className="w-full h-10" />
-
-                <button
-                  onClick={() => audioBlob && handleTranscribe(audioBlob, recordingTime)}
-                  disabled={isProcessing || !userConsent}
-                  className="w-full mt-2 py-2.5 px-4 bg-emerald-600 hover:bg-emerald-700 disabled:bg-slate-300 text-white text-sm font-semibold rounded-lg shadow-sm flex items-center justify-center gap-2 transition-all"
-                >
-                  {isProcessing ? (
-                    <>
-                      <div className="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin" />
-                      <span>Transcribing with Gemini AI...</span>
-                    </>
-                  ) : (
-                    <>
-                      <Sparkles className="w-4 h-4" />
-                      <span>Transcribe Spoken Log</span>
-                    </>
-                  )}
-                </button>
+      {/* Main Input Card */}
+      <div className="bg-white border border-slate-200/80 rounded-2xl shadow-xs overflow-hidden">
+        {/* Audio Language Hint & Privacy Consent Bar */}
+        {activeTab !== 'text' && (
+          <div className="px-5 sm:px-6 py-4 bg-slate-50/80 border-b border-slate-100 space-y-3">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div className="flex items-center gap-2 text-xs font-semibold text-slate-700">
+                <Globe2 className="w-4 h-4 text-indigo-600 shrink-0" />
+                <span>Spoken Language Hint:</span>
               </div>
-            )}
+              <div className="flex flex-wrap gap-1.5">
+                {[
+                  { id: 'auto', label: 'Auto-Detect' },
+                  { id: 'en', label: 'English' },
+                  { id: 'hi', label: 'हिंदी' },
+                  { id: 'mr', label: 'मराठी' },
+                ].map((lang) => (
+                  <button
+                    key={lang.id}
+                    type="button"
+                    onClick={() => setLanguageHint(lang.id as 'auto' | 'en' | 'hi' | 'mr')}
+                    className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-all border ${
+                      languageHint === lang.id
+                        ? 'bg-indigo-50 text-indigo-700 border-indigo-200'
+                        : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50'
+                    }`}
+                  >
+                    {lang.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <label className="flex items-start gap-2.5 cursor-pointer bg-white border border-slate-200/90 rounded-xl p-3">
+              <input
+                type="checkbox"
+                checked={userConsent}
+                onChange={(e) => {
+                  setUserConsent(e.target.checked);
+                  if (e.target.checked) setErrorMessage(null);
+                }}
+                className="mt-0.5 h-4 w-4 rounded border-slate-300 text-indigo-600 focus:ring-indigo-500 shrink-0"
+              />
+              <span className="text-xs text-slate-600 leading-relaxed">
+                <strong className="text-slate-900">AI Processing Consent (Required):</strong> I agree to send this audio
+                recording temporarily to Google Gemini for transcription. Original audio files are processed in memory and
+                not permanently stored.
+              </span>
+            </label>
           </div>
         )}
 
-        {/* Tab 2: Audio File Upload */}
-        {activeTab === 'upload' && (
-          <div className="flex flex-col items-center text-center">
-            <div className="w-full max-w-md border-2 border-dashed border-slate-300 hover:border-emerald-500 rounded-2xl p-6 transition-all bg-slate-50/50">
-              <Upload className="w-10 h-10 text-slate-400 mx-auto mb-3" />
-              <label className="block text-sm font-semibold text-slate-700 mb-1 cursor-pointer">
-                <span>Select an audio recording</span>
+        <div className="p-5 sm:p-6">
+          {/* TAB 1: MICROPHONE RECORDING */}
+          {activeTab === 'record' && (
+            <div className="flex flex-col items-center text-center py-2 space-y-3.5">
+              <div className="space-y-1">
+                <p className="text-sm font-semibold text-slate-800">
+                  {isRecording
+                    ? 'Listening... Speak clearly about your work, hours, or wages'
+                    : audioBlob
+                    ? 'Recording captured. Play back to verify, then transcribe.'
+                    : 'Tap the microphone button to start recording'}
+                </p>
+                <p className="text-xs text-slate-500">
+                  Supports English, Hindi, Marathi, and mixed everyday speech.
+                </p>
+              </div>
+
+              {/* Unclipped Microphone Control */}
+              <div className="py-3 flex flex-col items-center gap-3">
+                {!isRecording && !audioBlob && (
+                  <button
+                    type="button"
+                    onClick={startRecording}
+                    className="group relative w-28 h-28 rounded-full bg-gradient-to-br from-blue-600 to-indigo-600 hover:from-blue-700 hover:to-indigo-700 text-white shadow-lg shadow-indigo-200 flex flex-col items-center justify-center gap-1.5 transition-all hover:scale-[1.03] active:scale-[0.98] focus:outline-none focus:ring-4 focus:ring-indigo-200"
+                    aria-label="Start voice recording"
+                  >
+                    <Mic className="w-8 h-8" />
+                    <span className="text-[11px] font-bold tracking-wider uppercase">Record</span>
+                  </button>
+                )}
+
+                {isRecording && (
+                  <div className="flex flex-col items-center gap-3">
+                    <button
+                      type="button"
+                      onClick={stopRecording}
+                      className="w-28 h-28 rounded-full bg-rose-600 hover:bg-rose-700 text-white shadow-lg shadow-rose-200 flex flex-col items-center justify-center gap-1.5 transition-all animate-pulse focus:outline-none focus:ring-4 focus:ring-rose-200"
+                      aria-label="Stop voice recording"
+                    >
+                      <Square className="w-7 h-7 fill-current" />
+                      <span className="text-[11px] font-bold tracking-wider uppercase">Stop</span>
+                    </button>
+                    <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-rose-50 border border-rose-200 text-rose-700 text-xs font-bold">
+                      <span className="w-2 h-2 rounded-full bg-rose-600 animate-ping" />
+                      <span>Recording • {formatTime(recordingTime)}</span>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={cancelRecording}
+                      className="text-xs font-semibold text-slate-500 hover:text-rose-600 transition-colors"
+                    >
+                      Cancel recording
+                    </button>
+                  </div>
+                )}
+
+                {audioBlob && audioUrl && !isRecording && (
+                  <div className="w-full max-w-md bg-slate-50 border border-slate-200 rounded-2xl p-4 space-y-4">
+                    <div className="flex items-center justify-between text-xs text-slate-600">
+                      <span className="font-semibold text-slate-800 flex items-center gap-1.5">
+                        <FileAudio className="w-4 h-4 text-indigo-600" />
+                        Recorded Voice Note
+                      </span>
+                      <span className="font-mono font-semibold">{formatTime(recordingTime)}</span>
+                    </div>
+                    <audio controls src={audioUrl} className="w-full h-10" />
+                    <div className="flex flex-wrap items-center justify-center gap-2.5 pt-1">
+                      <button
+                        type="button"
+                        onClick={() => handleTranscribe(audioBlob, recordingTime, 'voice_recording')}
+                        disabled={isProcessing || !userConsent}
+                        className="px-4 py-2.5 bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-700 hover:to-indigo-700 disabled:opacity-50 disabled:cursor-not-allowed text-white rounded-xl text-xs font-semibold shadow-sm flex items-center gap-1.5 transition-all"
+                      >
+                        {isProcessing ? <Loader2 className="w-4 h-4 animate-spin" /> : <Sparkles className="w-4 h-4" />}
+                        <span>{isProcessing ? 'Transcribing...' : 'Transcribe with Gemini AI'}</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={retryRecording}
+                        disabled={isProcessing}
+                        className="px-3.5 py-2.5 bg-white hover:bg-slate-100 text-slate-700 border border-slate-200 rounded-xl text-xs font-semibold flex items-center gap-1.5 transition-colors"
+                      >
+                        <RotateCcw className="w-3.5 h-3.5" />
+                        <span>Re-record</span>
+                      </button>
+                    </div>
+                  </div>
+                )}
+              </div>
+
+              {recorderError && (
+                <div className="w-full max-w-md p-3.5 bg-amber-50 border border-amber-200 rounded-xl text-left text-xs text-amber-900 flex items-start gap-2.5">
+                  <AlertCircle className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
+                  <div className="space-y-1">
+                    <p className="font-semibold">Microphone Notice</p>
+                    <p>{recorderError}</p>
+                    <button
+                      type="button"
+                      onClick={() => setActiveTab('text')}
+                      className="text-indigo-700 font-semibold underline hover:text-indigo-900"
+                    >
+                      Switch to Manual Text Entry
+                    </button>
+                  </div>
+                </div>
+              )}
+            </div>
+          )}
+
+          {/* TAB 2: AUDIO UPLOAD */}
+          {activeTab === 'upload' && (
+            <div className="space-y-4">
+              <label className="flex flex-col items-center justify-center border-2 border-dashed border-slate-300 hover:border-indigo-400 bg-slate-50/70 hover:bg-indigo-50/30 rounded-2xl p-8 text-center cursor-pointer transition-all">
+                <div className="w-12 h-12 rounded-2xl bg-indigo-50 border border-indigo-100 text-indigo-600 flex items-center justify-center mb-3">
+                  <Upload className="w-6 h-6" />
+                </div>
+                <p className="text-sm font-semibold text-slate-800">
+                  {uploadedFile ? uploadedFile.name : 'Choose an audio file to transcribe'}
+                </p>
+                <p className="text-xs text-slate-500 mt-1">
+                  Supports WAV, MP3, WebM, OGG, M4A (maximum 10 MB)
+                </p>
                 <input
                   type="file"
-                  accept="audio/*,.webm,.wav,.mp3,.ogg,.m4a"
+                  accept="audio/*,.wav,.mp3,.webm,.ogg,.m4a"
                   onChange={handleFileChange}
                   className="hidden"
                 />
               </label>
-              <p className="text-xs text-slate-500 mb-4">
-                Supported formats: WebM, WAV, MP3, OGG, M4A (Max 10 MB)
-              </p>
 
-              {uploadedFile && (
-                <div className="text-left bg-white p-3 rounded-lg border border-slate-200 text-xs text-slate-700 space-y-1">
-                  <p className="font-semibold truncate">📄 {uploadedFile.name}</p>
-                  <p className="text-slate-500">
-                    {(uploadedFile.size / (1024 * 1024)).toFixed(2)} MB • {uploadedFile.type || 'audio file'}
-                  </p>
-                  {uploadedAudioUrl && (
-                    <audio controls src={uploadedAudioUrl} className="w-full h-8 mt-2" />
-                  )}
+              {uploadedFile && uploadedAudioUrl && (
+                <div className="bg-slate-50 border border-slate-200 rounded-2xl p-4 space-y-3">
+                  <div className="flex items-center justify-between gap-2 text-xs">
+                    <span className="font-semibold text-slate-800 truncate">{uploadedFile.name}</span>
+                    <span className="text-slate-500 shrink-0">
+                      {(uploadedFile.size / 1024).toFixed(1)} KB
+                    </span>
+                  </div>
+                  <audio controls src={uploadedAudioUrl} className="w-full h-10" />
+                  <div className="flex flex-wrap items-center gap-2.5">
+                    <button
+                      type="button"
+                      onClick={() => handleTranscribe(uploadedFile, 0, 'audio_upload')}
+                      disabled={isProcessing || !userConsent}
+                      className="px-4 py-2.5 bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-700 hover:to-indigo-700 disabled:opacity-50 disabled:cursor-not-allowed text-white rounded-xl text-xs font-semibold shadow-sm flex items-center gap-1.5 transition-all"
+                    >
+                      {isProcessing ? <Loader2 className="w-4 h-4 animate-spin" /> : <Sparkles className="w-4 h-4" />}
+                      <span>{isProcessing ? 'Transcribing Audio...' : 'Transcribe Uploaded Audio'}</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setUploadedFile(null);
+                        if (uploadedAudioUrl) URL.revokeObjectURL(uploadedAudioUrl);
+                        setUploadedAudioUrl(null);
+                      }}
+                      className="px-3.5 py-2.5 bg-white hover:bg-rose-50 text-rose-700 border border-rose-200 rounded-xl text-xs font-semibold flex items-center gap-1.5 transition-colors"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                      <span>Remove File</span>
+                    </button>
+                  </div>
                 </div>
               )}
             </div>
+          )}
 
-            {uploadedFile && (
-              <button
-                onClick={() => handleTranscribe(uploadedFile, 0)}
-                disabled={isProcessing || !userConsent}
-                className="mt-4 py-2.5 px-6 bg-emerald-600 hover:bg-emerald-700 disabled:bg-slate-300 text-white text-sm font-semibold rounded-lg shadow-sm flex items-center justify-center gap-2 transition-all"
-              >
-                {isProcessing ? (
-                  <>
-                    <div className="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin" />
-                    <span>Transcribing with Gemini AI...</span>
-                  </>
-                ) : (
-                  <>
-                    <Sparkles className="w-4 h-4" />
-                    <span>Transcribe Uploaded Audio</span>
-                  </>
-                )}
-              </button>
-            )}
-          </div>
-        )}
+          {/* TAB 3: MANUAL TEXT */}
+          {activeTab === 'text' && (
+            <div className="space-y-4">
+              <div>
+                <label htmlFor="manual-work-log" className="block text-xs font-semibold text-slate-700 mb-1.5">
+                  Describe your work agreement, hours worked, or payment received (English, हिंदी, or मराठी)
+                </label>
+                <textarea
+                  id="manual-work-log"
+                  rows={4}
+                  value={manualText}
+                  onChange={(e) => setManualText(e.target.value)}
+                  placeholder='Example: "I worked 8 regular hours and 2 hours overtime at Sunrise Construction today. Contractor paid ₹1,000 in cash and promised ₹500 tomorrow."'
+                  className="w-full p-3.5 text-sm text-slate-800 bg-slate-50/70 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500/30 focus:border-indigo-500 focus:bg-white transition-all"
+                />
+              </div>
 
-        {/* Tab 3: Manual Text Input */}
-        {activeTab === 'text' && (
-          <div className="space-y-4">
-            <div>
-              <label className="block text-sm font-semibold text-slate-800 mb-1">
-                Type Employment Notes Directly
-              </label>
-              <p className="text-xs text-slate-500 mb-2">
-                Type in Hindi, Marathi, English, or mixed script. Example: "आज मैंने सेक्टर 62 साइट पर 8 घंटे काम किया, ठेकेदार ने 500 रुपये दिए।"
-              </p>
-              <textarea
-                value={manualText}
-                onChange={(e) => setManualText(e.target.value)}
-                rows={4}
-                placeholder="Enter details: Date, hours worked, daily rate agreed, amount paid, contractor name..."
-                className="w-full px-3.5 py-2.5 text-sm text-slate-800 border border-slate-300 rounded-xl focus:ring-2 focus:ring-emerald-500 focus:border-emerald-500 outline-hidden transition-all"
-              />
-            </div>
+              {/* Illustrative Quick Examples */}
+              <div className="space-y-2">
+                <p className="text-[11px] font-semibold text-slate-500 uppercase tracking-wider">
+                  {isDemo ? 'Illustrative Demo Examples (Click to try live AI extraction):' : 'Example entries (click to fill):'}
+                </p>
+                <div className="flex flex-wrap gap-2">
+                  {SAMPLE_LOGS.map((sample) => (
+                    <button
+                      key={sample.lang}
+                      type="button"
+                      onClick={() => setManualText(sample.text)}
+                      className="px-3 py-1.5 bg-slate-50 hover:bg-indigo-50 text-slate-700 hover:text-indigo-700 border border-slate-200 hover:border-indigo-200 rounded-lg text-xs font-medium transition-colors"
+                    >
+                      {sample.lang}: {sample.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
 
-            <button
-              onClick={handleProcessText}
-              disabled={isProcessing || !manualText.trim()}
-              className="py-2.5 px-6 bg-emerald-600 hover:bg-emerald-700 disabled:bg-slate-300 text-white text-sm font-semibold rounded-lg shadow-sm flex items-center justify-center gap-2 transition-all"
-            >
-              {isProcessing ? (
-                <>
-                  <div className="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin" />
-                  <span>Validating Text...</span>
-                </>
-              ) : (
-                <>
-                  <CheckCircle2 className="w-4 h-4" />
-                  <span>Submit Employment Notes</span>
-                </>
-              )}
-            </button>
-          </div>
-        )}
-
-        {/* Worker Consent Checkbox (Required for audio processing) */}
-        {(activeTab === 'record' || activeTab === 'upload') && (
-          <div className="mt-6 pt-4 border-t border-slate-100 flex items-start gap-2.5 text-left">
-            <input
-              type="checkbox"
-              id="workerConsent"
-              checked={userConsent}
-              onChange={(e) => setUserConsent(e.target.checked)}
-              className="mt-0.5 h-4 w-4 rounded border-slate-300 text-emerald-600 focus:ring-emerald-500"
-            />
-            <label htmlFor="workerConsent" className="text-xs text-slate-600 leading-relaxed cursor-pointer select-none">
-              <span className="font-semibold text-slate-800">Worker Privacy & Data Consent:</span>{' '}
-              I consent to transcribing my spoken employment log using Gemini AI. Audio is held transiently in memory and discarded immediately after transcription. No audio files are stored permanently.
-            </label>
-          </div>
-        )}
-      </div>
-
-      {/* Alerts for Errors / Success */}
-      {(recorderError || errorMessage) && (
-        <div className="mb-6 p-4 bg-red-50 border border-red-200 rounded-xl flex items-start gap-3 text-sm text-red-800">
-          <AlertCircle className="w-5 h-5 text-red-600 shrink-0 mt-0.5" />
-          <div className="flex-1">
-            <p className="font-semibold">Microphone or Processing Error</p>
-            <p className="mt-0.5 text-xs text-red-700">{recorderError || errorMessage}</p>
-          </div>
-        </div>
-      )}
-
-      {successMessage && (
-        <div className="mb-6 p-4 bg-emerald-50 border border-emerald-200 rounded-xl flex items-start gap-3 text-sm text-emerald-800">
-          <CheckCircle2 className="w-5 h-5 text-emerald-600 shrink-0 mt-0.5" />
-          <div className="flex-1">
-            <p className="font-semibold">Transcription Complete</p>
-            <p className="mt-0.5 text-xs text-emerald-700">{successMessage}</p>
-          </div>
-        </div>
-      )}
-
-      {/* Transcript Review & Verification Section */}
-      {transcriptText && (
-        <div className="bg-white border border-slate-200 rounded-2xl p-6 shadow-xs space-y-4">
-          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-3">
-            <div className="flex items-center gap-2">
-              <FileText className="w-5 h-5 text-emerald-600" />
-              <h2 className="text-base font-bold text-slate-900">
-                Spoken Log Transcript (Editable)
-              </h2>
-            </div>
-
-            {/* Badges */}
-            <div className="flex items-center gap-2 flex-wrap">
-              {detectedLanguage && (
-                <span className="px-2.5 py-1 bg-emerald-50 text-emerald-700 border border-emerald-200 rounded-full text-xs font-semibold flex items-center gap-1">
-                  <Globe2 className="w-3.5 h-3.5" />
-                  {languageLabel(detectedLanguage)}
+              <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
+                <span className="text-xs text-slate-500">
+                  Nothing is saved automatically — you will review every field first.
                 </span>
-              )}
-              {confidence && (
-                <span
-                  className={`px-2.5 py-1 rounded-full text-xs font-semibold ${
-                    confidence === 'high'
-                      ? 'bg-blue-50 text-blue-700 border border-blue-200'
-                      : 'bg-amber-50 text-amber-700 border border-amber-200'
-                  }`}
+                <button
+                  type="button"
+                  onClick={handleProcessText}
+                  disabled={isProcessing || !manualText.trim()}
+                  className="px-5 py-2.5 bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-700 hover:to-indigo-700 disabled:opacity-50 disabled:cursor-not-allowed text-white rounded-xl text-xs font-semibold shadow-sm flex items-center gap-2 transition-all"
                 >
-                  Confidence: {confidence.toUpperCase()}
-                </span>
-              )}
-              <span className="px-2.5 py-1 bg-slate-100 text-slate-700 rounded-full text-xs font-medium">
-                {wordCount} words
-              </span>
-            </div>
-          </div>
-
-          <p className="text-xs text-slate-500">
-            Review your transcript below. You can edit names, amounts, dates, or locations before proceeding.
-          </p>
-
-          <textarea
-            value={transcriptText}
-            onChange={(e) => setTranscriptText(e.target.value)}
-            rows={5}
-            className="w-full px-3.5 py-2.5 text-sm text-slate-800 border border-slate-300 rounded-xl focus:ring-2 focus:ring-emerald-500 focus:border-emerald-500 outline-hidden font-sans leading-relaxed"
-          />
-
-          {summary && (
-            <div className="p-3 bg-slate-50 rounded-xl border border-slate-200 text-xs text-slate-600">
-              <span className="font-semibold text-slate-800">Summary:</span> {summary}
+                  {isProcessing ? <Loader2 className="w-4 h-4 animate-spin" /> : <Sparkles className="w-4 h-4" />}
+                  <span>{isProcessing ? 'Preparing...' : 'Continue to AI Extraction'}</span>
+                </button>
+              </div>
             </div>
           )}
 
-          {/* Employer Linking Selector */}
-          <div className="bg-slate-50 border border-slate-200 rounded-xl p-3.5 space-y-2">
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-1">
-              <label className="text-xs font-bold text-slate-800 flex items-center gap-1.5">
-                <Briefcase className="w-4 h-4 text-amber-600" />
-                <span>Link Records to Employer Agreement:</span>
-              </label>
-              <span className="text-[11px] text-slate-500">
-                Links attendance & payment to selected contractor
-              </span>
+          {/* Error & Success Alerts */}
+          {errorMessage && (
+            <div className="mt-4 p-3.5 bg-rose-50 border border-rose-200 rounded-xl text-rose-800 text-xs flex items-start gap-2.5">
+              <AlertCircle className="w-4 h-4 text-rose-600 shrink-0 mt-0.5" />
+              <div className="flex-1">{errorMessage}</div>
             </div>
-            <select
-              value={selectedEmploymentOption}
-              onChange={(e) => setSelectedEmploymentOption(e.target.value)}
-              className="w-full text-xs font-medium bg-white border border-slate-300 rounded-lg p-2.5 text-slate-800 focus:ring-2 focus:ring-amber-500 focus:outline-none"
-            >
-              <option value="new">
-                {editableAgreement ? '➕ Create New Employment Agreement (from details below)' : '➕ Create New Employment Agreement'}
-              </option>
-              {employmentsList.map((emp) => (
-                <option key={emp.id} value={emp.id}>
-                  🏢 {emp.employerName} — {emp.occupation} (₹{(emp.agreedRatePaise / 100).toFixed(0)}/{emp.wageType}) — {emp.workplaceName}
-                </option>
-              ))}
-            </select>
-            {selectedEmploymentOption !== 'new' && (
-              <p className="text-[11px] text-emerald-700 font-medium flex items-center gap-1">
-                <Check className="w-3.5 h-3.5" />
-                Records will be linked directly to this employer. Creating a duplicate agreement is not required.
-              </p>
-            )}
-          </div>
+          )}
 
-          {/* Controls */}
-          <div className="flex flex-wrap items-center justify-between gap-3 pt-2">
+          {successMessage && (
+            <div className="mt-4 p-3.5 bg-emerald-50 border border-emerald-200 rounded-xl text-emerald-800 text-xs flex items-start gap-2.5">
+              <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" />
+              <div className="flex-1">{successMessage}</div>
+            </div>
+          )}
+        </div>
+      </div>
+
+      {/* STEP 2: Editable Text / Transcript & Trigger Extraction */}
+      {transcriptText && (
+        <div className="bg-white border border-slate-200/80 rounded-2xl p-5 sm:p-6 shadow-xs space-y-4">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-slate-100 pb-3.5">
+            <div>
+              <div className="flex items-center gap-2">
+                <span className="px-2 py-0.5 rounded-md bg-blue-50 text-blue-700 text-[11px] font-bold uppercase tracking-wider">
+                  Step 1
+                </span>
+                <h2 className="text-base font-bold text-slate-900">{step1Heading}</h2>
+              </div>
+              <div className="flex flex-wrap items-center gap-2 mt-1.5 text-xs text-slate-500">
+                <span>Source: <strong className="text-slate-700">{formatInputSource(lastInputSource)}</strong></span>
+                <span>•</span>
+                <span>Language: <strong className="text-slate-700">{formatLanguageLabel(detectedLanguage)}</strong></span>
+                {wordCount > 0 && (
+                  <>
+                    <span>•</span>
+                    <span>{wordCount} words</span>
+                  </>
+                )}
+                {confidence && (
+                  <>
+                    <span>•</span>
+                    <span className="capitalize">Confidence: {confidence}</span>
+                  </>
+                )}
+              </div>
+            </div>
             <div className="flex items-center gap-2">
               <button
+                type="button"
                 onClick={handleCopyTranscript}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-300 hover:bg-slate-50 text-xs font-semibold text-slate-700 transition-all cursor-pointer"
+                className="px-3 py-1.5 text-xs font-semibold text-slate-600 hover:text-slate-900 bg-slate-50 hover:bg-slate-100 border border-slate-200 rounded-lg flex items-center gap-1.5"
               >
                 {copied ? <Check className="w-3.5 h-3.5 text-emerald-600" /> : <Copy className="w-3.5 h-3.5" />}
-                <span>{copied ? 'Copied!' : 'Copy Transcript'}</span>
+                <span>{copied ? 'Copied' : 'Copy'}</span>
               </button>
-
               <button
+                type="button"
                 onClick={handleClear}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-300 hover:bg-red-50 hover:text-red-700 text-xs font-semibold text-slate-600 transition-all cursor-pointer"
+                className="px-3 py-1.5 text-xs font-semibold text-rose-700 hover:bg-rose-50 bg-white border border-rose-200 rounded-lg flex items-center gap-1.5"
               >
                 <Trash2 className="w-3.5 h-3.5" />
                 <span>Clear</span>
               </button>
             </div>
+          </div>
 
-            {/* Extract Structured Records Button */}
+          {summary && (
+            <div className="p-3 bg-indigo-50/60 border border-indigo-100 rounded-xl text-xs text-indigo-900">
+              <span className="font-semibold">Audio Summary:</span> {summary}
+            </div>
+          )}
+
+          <div>
+            <label htmlFor="editable-transcript" className="block text-xs font-semibold text-slate-700 mb-1.5">
+              {step1TextLabel}
+            </label>
+            <textarea
+              id="editable-transcript"
+              rows={3}
+              value={transcriptText}
+              onChange={(e) => setTranscriptText(e.target.value)}
+              className="w-full p-3.5 text-sm text-slate-800 bg-slate-50/60 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500/30 focus:border-indigo-500 focus:bg-white"
+            />
+          </div>
+
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <span className="text-xs text-slate-500">
+              Fix any spelling or numbers above, then extract structured records.
+            </span>
             <button
+              type="button"
               onClick={handleExtract}
               disabled={isExtracting || !transcriptText.trim()}
-              className="inline-flex items-center gap-2 px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-bold transition-all shadow-sm hover:shadow disabled:opacity-50 cursor-pointer"
+              className="px-5 py-2.5 bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-700 hover:to-indigo-700 disabled:opacity-50 text-white rounded-xl text-xs font-semibold shadow-sm flex items-center gap-2 transition-all"
             >
-              {isExtracting ? (
-                <>
-                  <div className="w-3.5 h-3.5 border-2 border-white border-t-transparent rounded-full animate-spin" />
-                  <span>Extracting Employment Data...</span>
-                </>
-              ) : (
-                <>
-                  <Sparkles className="w-4 h-4" />
-                  <span>Extract Employment Details (Gemini AI)</span>
-                </>
-              )}
+              {isExtracting ? <Loader2 className="w-4 h-4 animate-spin" /> : <Sparkles className="w-4 h-4" />}
+              <span>{isExtracting ? 'Extracting with Gemini AI...' : 'Extract Structured Records'}</span>
             </button>
           </div>
         </div>
       )}
 
-      {/* Phase 3.2: Structured Extraction Review & Edit Panel */}
+      {/* STEP 3: Review, Link to Employer & Confirm Before Saving */}
       {extractionResult && (
-        <div className="mt-6 bg-white border border-slate-200 rounded-2xl p-6 shadow-sm space-y-6">
-          <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 pb-4">
-            <div className="flex items-center gap-2.5">
-              <div className="w-8 h-8 rounded-lg bg-emerald-100 text-emerald-700 flex items-center justify-center font-bold">
-                <Briefcase className="w-4 h-4" />
+        <div className="bg-white border border-slate-200/80 rounded-2xl p-5 sm:p-6 shadow-xs space-y-5">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-slate-100 pb-4">
+            <div>
+              <div className="flex items-center gap-2">
+                <span className="px-2 py-0.5 rounded-md bg-indigo-50 text-indigo-700 text-[11px] font-bold uppercase tracking-wider">
+                  Step 2
+                </span>
+                <h2 className="text-base sm:text-lg font-bold text-slate-900">
+                  Review, Correct &amp; Confirm Before Saving
+                </h2>
               </div>
-              <div>
-                <h3 className="text-base font-bold text-slate-900">
-                  Extracted Employment Records (Preview)
-                </h3>
-                <p className="text-xs text-slate-500">
-                  Structured records extracted by Gemini 3.5. Review, edit, or clarify before saving.
-                </p>
-              </div>
+              <p className="text-xs text-slate-500 mt-1">{extractionResult.summary}</p>
             </div>
-
-            {/* Intent Badge */}
-            <div className="flex items-center gap-2">
-              <span
-                className={`px-3 py-1 rounded-full text-xs font-bold uppercase tracking-wider ${
-                  extractionResult.intent === 'daily_attendance'
-                    ? 'bg-emerald-100 text-emerald-800 border border-emerald-300'
-                    : extractionResult.intent === 'wage_payment'
-                    ? 'bg-purple-100 text-purple-800 border border-purple-300'
-                    : extractionResult.intent === 'employment_agreement'
-                    ? 'bg-blue-100 text-blue-800 border border-blue-300'
-                    : extractionResult.intent === 'multiple_records'
-                    ? 'bg-amber-100 text-amber-800 border border-amber-300'
-                    : 'bg-slate-100 text-slate-700 border border-slate-300'
-                }`}
-              >
-                Intent: {extractionResult.intent.replace('_', ' ')}
-              </span>
-              <span className="text-xs text-slate-400 font-medium">
-                Ref: {extractionResult.referenceDateUsed} (IST)
-              </span>
-            </div>
+            <span className="px-2.5 py-1 rounded-full bg-amber-50 border border-amber-200 text-amber-800 text-[11px] font-semibold self-start whitespace-nowrap shrink-0">
+              Unconfirmed AI Draft — Not Saved Yet
+            </span>
           </div>
 
-          {/* Unclear Intent Alert */}
-          {extractionResult.intent === 'unclear' && (
-            <div className="p-4 bg-amber-50 border border-amber-200 rounded-xl text-amber-800 text-xs space-y-1">
-              <p className="font-bold flex items-center gap-1.5">
-                <AlertCircle className="w-4 h-4 text-amber-600" />
-                Unclear or Non-Employment Content
-              </p>
-              <p>
-                The provided transcript does not appear to contain recognizable employment, attendance, or wage payment details.
-              </p>
-            </div>
-          )}
-
-          {/* Employer Linking Selector */}
-          <div className="bg-slate-50 border border-slate-200 rounded-xl p-3.5 space-y-2">
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-1">
-              <label className="text-xs font-bold text-slate-800 flex items-center gap-1.5">
-                <Briefcase className="w-4 h-4 text-amber-600" />
-                <span>Link Records to Employer Agreement:</span>
-              </label>
-              <span className="text-[11px] text-slate-500">
-                Links attendance & payment to selected contractor
-              </span>
-            </div>
-            <select
-              value={selectedEmploymentOption}
-              onChange={(e) => setSelectedEmploymentOption(e.target.value)}
-              className="w-full text-xs font-medium bg-white border border-slate-300 rounded-lg p-2.5 text-slate-800 focus:ring-2 focus:ring-amber-500 focus:outline-none"
-            >
-              <option value="new">
-                {editableAgreement ? '➕ Create New Employment Agreement (from details below)' : '➕ Create New Employment Agreement'}
-              </option>
-              {employmentsList.map((emp) => (
-                <option key={emp.id} value={emp.id}>
-                  🏢 {emp.employerName} — {emp.occupation} (₹{(emp.agreedRatePaise / 100).toFixed(0)}/{emp.wageType}) — {emp.workplaceName}
-                </option>
-              ))}
-            </select>
-            {selectedEmploymentOption !== 'new' && (
-              <p className="text-[11px] text-emerald-700 font-medium flex items-center gap-1">
-                <Check className="w-3.5 h-3.5" />
-                Records will be linked directly to this employer. Creating a duplicate agreement is not required.
-              </p>
-            )}
-          </div>
-
-          {/* Clarification Prompts Card */}
+          {/* Clarification Prompts */}
           {extractionResult.clarificationPrompts && extractionResult.clarificationPrompts.length > 0 && (
-            <div className="p-4 bg-blue-50 border border-blue-200 rounded-xl space-y-2">
-              <div className="flex items-center gap-2 text-xs font-bold text-blue-900">
-                <HelpCircle className="w-4 h-4 text-blue-600 shrink-0" />
-                <span>Clarification Prompts for Worker (in Preferred Language):</span>
+            <div className="p-4 bg-amber-50/80 border border-amber-200 rounded-xl space-y-2">
+              <div className="flex items-center gap-2 text-xs font-bold text-amber-900">
+                <HelpCircle className="w-4 h-4 text-amber-600 shrink-0" />
+                <span>Please check these missing or unclear details:</span>
               </div>
-              <ul className="space-y-1.5 text-xs text-blue-800 pl-6 list-disc">
-                {extractionResult.clarificationPrompts.map((prompt, idx) => (
-                  <li key={idx} className="leading-relaxed">
-                    <span className="font-semibold">{prompt.question}</span>{' '}
-                    <span className="text-blue-600">({prompt.reason})</span>
+              <ul className="space-y-1 text-xs text-amber-900 list-disc pl-5">
+                {extractionResult.clarificationPrompts.map((cp, idx) => (
+                  <li key={idx}>
+                    <strong>{cp.question}</strong> <span className="text-amber-700">({cp.reason})</span>
                   </li>
                 ))}
               </ul>
             </div>
           )}
 
-          {/* Employer Linking Selector */}
-          <div className="bg-slate-50 border border-slate-200 rounded-xl p-3.5 space-y-2">
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-1">
-              <label className="text-xs font-bold text-slate-800 flex items-center gap-1.5">
-                <Briefcase className="w-4 h-4 text-amber-600" />
-                <span>Link Records to Employer Agreement:</span>
-              </label>
-              <span className="text-[11px] text-slate-500">
-                Links attendance & payment to selected contractor
-              </span>
+          {/* SINGLE Employer Linking Card (replaces 5 previous duplicate dropdowns) */}
+          <div className="p-4 bg-slate-50 border border-slate-200/90 rounded-xl space-y-3">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <Link2 className="w-4 h-4 text-indigo-600 shrink-0" />
+                <label htmlFor="employer-link-select" className="text-xs font-bold text-slate-800">
+                  Link Records to Employment Agreement
+                </label>
+              </div>
+              <button
+                type="button"
+                onClick={fetchEmployments}
+                disabled={loadingEmployments}
+                className="text-xs font-semibold text-indigo-700 hover:text-indigo-900 flex items-center gap-1 self-start sm:self-auto"
+              >
+                <RefreshCw className={`w-3.5 h-3.5 ${loadingEmployments ? 'animate-spin' : ''}`} />
+                <span>Refresh Agreements ({employmentsList.length})</span>
+              </button>
             </div>
-            <select
-              value={selectedEmploymentOption}
-              onChange={(e) => setSelectedEmploymentOption(e.target.value)}
-              className="w-full text-xs font-medium bg-white border border-slate-300 rounded-lg p-2.5 text-slate-800 focus:ring-2 focus:ring-amber-500 focus:outline-none"
-            >
-              <option value="new">
-                {editableAgreement ? '➕ Create New Employment Agreement (from details below)' : '➕ Create New Employment Agreement'}
-              </option>
-              {employmentsList.map((emp) => (
-                <option key={emp.id} value={emp.id}>
-                  🏢 {emp.employerName} — {emp.occupation} (₹{(emp.agreedRatePaise / 100).toFixed(0)}/{emp.wageType}) — {emp.workplaceName}
-                </option>
-              ))}
-            </select>
-            {selectedEmploymentOption !== 'new' && (
-              <p className="text-[11px] text-emerald-700 font-medium flex items-center gap-1">
-                <Check className="w-3.5 h-3.5" />
-                Records will be linked directly to this employer. Creating a duplicate agreement is not required.
-              </p>
-            )}
-          </div>
 
-          {/* Missing / Ambiguous Field Tags */}
-          {(extractionResult.missingFields?.length > 0 || extractionResult.ambiguousFields?.length > 0) && (
-            <div className="flex flex-wrap items-center gap-2 pt-1">
-              {extractionResult.missingFields?.map((mf, idx) => (
-                <span
-                  key={`missing-${idx}`}
-                  className="px-2.5 py-1 bg-amber-50 text-amber-700 border border-amber-200 rounded-md text-xs font-medium"
+            {employmentsError && (
+              <div className="p-2.5 bg-rose-50 border border-rose-200 rounded-lg text-xs text-rose-700 flex items-center justify-between gap-2">
+                <span>{employmentsError}</span>
+                <button
+                  type="button"
+                  onClick={fetchEmployments}
+                  className="font-semibold underline hover:text-rose-900 shrink-0"
                 >
-                  Missing: {mf}
-                </span>
+                  Retry
+                </button>
+              </div>
+            )}
+
+            <select
+              id="employer-link-select"
+              value={selectedEmploymentOption}
+              onChange={(e) => {
+                setSelectedEmploymentOption(e.target.value);
+                setAppliedMatchNotice(null);
+              }}
+              className="w-full px-3.5 py-2.5 text-sm bg-white border border-slate-300 rounded-xl text-slate-800 focus:outline-none focus:ring-2 focus:ring-indigo-500/30 focus:border-indigo-500"
+            >
+              <option value="new">+ Create a New Employment Agreement</option>
+              {employmentsList.map((emp) => (
+                <option key={emp.id} value={emp.id}>
+                  {emp.employerName} — {emp.occupation} ({formatRupeesFromPaise(emp.agreedRatePaise)}{' '}
+                  {formatWageUnitSuffix(emp.wageType, emp.pieceRateUnit)}) • {emp.workplaceName}
+                </option>
               ))}
-              {extractionResult.ambiguousFields?.map((af, idx) => (
-                <span
-                  key={`ambig-${idx}`}
-                  className="px-2.5 py-1 bg-orange-50 text-orange-700 border border-orange-200 rounded-md text-xs font-medium"
+            </select>
+
+            {employmentsList.length === 0 && !loadingEmployments && !employmentsError && (
+              <p className="text-xs text-slate-500">
+                No saved employment agreements yet. Select <strong>Create a New Employment Agreement</strong> above to save your first agreement.
+              </p>
+            )}
+
+            {/* EN / HI / MR Employer Match Suggestion Banner */}
+            {employerSuggestions.length > 0 && selectedEmploymentOption === 'new' && (
+              <div className="p-3 bg-indigo-50 border border-indigo-200 rounded-xl flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+                <div className="text-xs text-indigo-900">
+                  <span className="font-bold">Possible existing employer match:</span>{' '}
+                  {employerSuggestions[0].employment.employerName} ({employerSuggestions[0].employment.occupation},{' '}
+                  {formatRupeesFromPaise(employerSuggestions[0].employment.agreedRatePaise)}{' '}
+                  {formatWageUnitSuffix(employerSuggestions[0].employment.wageType)})
+                </div>
+                <button
+                  type="button"
+                  onClick={() => handleApplyEmployerSuggestion(employerSuggestions[0].employment)}
+                  className="px-3 py-1.5 bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg text-xs font-semibold shrink-0 transition-colors"
                 >
-                  Ambiguous: {af}
-                </span>
-              ))}
-            </div>
-          )}
+                  Link &amp; Fill Missing Details
+                </button>
+              </div>
+            )}
 
-          {/* Employer Linking Selector */}
-          <div className="bg-slate-50 border border-slate-200 rounded-xl p-3.5 space-y-2">
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-1">
-              <label className="text-xs font-bold text-slate-800 flex items-center gap-1.5">
-                <Briefcase className="w-4 h-4 text-amber-600" />
-                <span>Link Records to Employer Agreement:</span>
-              </label>
-              <span className="text-[11px] text-slate-500">
-                Links attendance & payment to selected contractor
-              </span>
-            </div>
-            <select
-              value={selectedEmploymentOption}
-              onChange={(e) => setSelectedEmploymentOption(e.target.value)}
-              className="w-full text-xs font-medium bg-white border border-slate-300 rounded-lg p-2.5 text-slate-800 focus:ring-2 focus:ring-amber-500 focus:outline-none"
-            >
-              <option value="new">
-                {editableAgreement ? '➕ Create New Employment Agreement (from details below)' : '➕ Create New Employment Agreement'}
-              </option>
-              {employmentsList.map((emp) => (
-                <option key={emp.id} value={emp.id}>
-                  🏢 {emp.employerName} — {emp.occupation} (₹{(emp.agreedRatePaise / 100).toFixed(0)}/{emp.wageType}) — {emp.workplaceName}
-                </option>
-              ))}
-            </select>
-            {selectedEmploymentOption !== 'new' && (
-              <p className="text-[11px] text-emerald-700 font-medium flex items-center gap-1">
-                <Check className="w-3.5 h-3.5" />
-                Records will be linked directly to this employer. Creating a duplicate agreement is not required.
+            {appliedMatchNotice && (
+              <p className="text-xs text-emerald-700 font-medium flex items-center gap-1.5">
+                <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
+                <span>{appliedMatchNotice}</span>
               </p>
             )}
           </div>
 
-          {/* Editable Attendance Record Card */}
-          {editableAttendance && (
-            <div className="border border-emerald-200 rounded-xl p-4 bg-emerald-50/30 space-y-3">
-              <div className="flex items-center justify-between border-b border-emerald-100 pb-2">
-                <span className="text-xs font-bold text-emerald-900 flex items-center gap-1.5">
-                  <Calendar className="w-4 h-4 text-emerald-600" />
-                  Daily Attendance Record
-                </span>
-                <span className="text-[11px] text-emerald-700 font-medium">
-                  Status: Draft / Unsaved
-                </span>
+          {/* 1. EMPLOYMENT AGREEMENT CARD (when creating new) */}
+          {selectedEmploymentOption === 'new' && editableAgreement && (
+            <div className="border border-slate-200 rounded-2xl p-4 sm:p-5 space-y-4">
+              <div className="flex items-center justify-between gap-2 border-b border-slate-100 pb-3">
+                <div className="flex items-center gap-2">
+                  <div className="w-8 h-8 rounded-lg bg-indigo-50 text-indigo-600 flex items-center justify-center">
+                    <Briefcase className="w-4 h-4" />
+                  </div>
+                  <div>
+                    <h3 className="text-sm font-bold text-slate-900">New Employment Agreement</h3>
+                    <p className="text-[11px] text-slate-500">Verify agreed wage rate, regular hours, and overtime terms</p>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setEditableAgreement(null)}
+                  className="text-xs font-semibold text-rose-600 hover:text-rose-800 px-2 py-1 rounded-lg hover:bg-rose-50"
+                >
+                  Remove
+                </button>
               </div>
 
-              <div className="grid grid-cols-1 md:grid-cols-3 gap-3 text-xs">
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5 text-xs">
                 <div>
-                  <label className="block text-slate-600 font-medium mb-1">Work Date</label>
-                  <input
-                    type="date"
-                    value={editableAttendance.workDate?.value || ''}
-                    onChange={(e) =>
-                      setEditableAttendance({
-                        ...editableAttendance,
-                        workDate: { ...editableAttendance.workDate, value: e.target.value, source: 'explicit' },
-                      })
-                    }
-                    className="w-full px-2.5 py-1.5 bg-white border border-slate-300 rounded-lg text-slate-800"
-                  />
-                  {editableAttendance.workDate?.rawText && (
-                    <span className="text-[10px] text-slate-400">Mentioned: "{editableAttendance.workDate.rawText}"</span>
-                  )}
-                </div>
-
-                <div>
-                  <label className="block text-slate-600 font-medium mb-1">Regular Hours</label>
-                  <input
-                    type="number"
-                    step="0.5"
-                    min="0"
-                    max="24"
-                    value={editableAttendance.regularHours?.value ?? ''}
-                    onChange={(e) =>
-                      setEditableAttendance({
-                        ...editableAttendance,
-                        regularHours: {
-                          ...editableAttendance.regularHours,
-                          value: e.target.value ? parseFloat(e.target.value) : null,
-                          source: 'explicit',
-                        },
-                      })
-                    }
-                    className="w-full px-2.5 py-1.5 bg-white border border-slate-300 rounded-lg text-slate-800"
-                  />
-                  <span className="text-[10px] text-slate-400">Standard: 8.0 hrs</span>
-                </div>
-
-                <div>
-                  <label className="block text-slate-600 font-medium mb-1">Overtime Hours</label>
-                  <input
-                    type="number"
-                    step="0.5"
-                    min="0"
-                    max="24"
-                    value={editableAttendance.overtimeHours?.value ?? 0}
-                    onChange={(e) =>
-                      setEditableAttendance({
-                        ...editableAttendance,
-                        overtimeHours: {
-                          ...editableAttendance.overtimeHours,
-                          value: e.target.value ? parseFloat(e.target.value) : 0,
-                          source: 'explicit',
-                        },
-                      })
-                    }
-                    className="w-full px-2.5 py-1.5 bg-white border border-slate-300 rounded-lg text-slate-800"
-                  />
-                </div>
-
-                <div>
-                  <label className="block text-slate-600 font-medium mb-1">Contractor / Supervisor</label>
+                  <label className="block font-semibold text-slate-700 mb-1">Employer / Contractor Name *</label>
                   <input
                     type="text"
-                    value={editableAttendance.contractorName?.value || ''}
-                    placeholder="e.g. Ramesh Sharma"
+                    value={editableAgreement.employerName?.value || ''}
                     onChange={(e) =>
-                      setEditableAttendance({
-                        ...editableAttendance,
-                        contractorName: { ...editableAttendance.contractorName, value: e.target.value, source: 'explicit' },
+                      setEditableAgreement({
+                        ...editableAgreement,
+                        employerName: { ...editableAgreement.employerName, value: e.target.value },
                       })
                     }
-                    className="w-full px-2.5 py-1.5 bg-white border border-slate-300 rounded-lg text-slate-800"
+                    className="w-full px-3 py-2 border border-slate-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500/30"
                   />
                 </div>
 
                 <div>
-                  <label className="block text-slate-600 font-medium mb-1">Site / Workplace Name</label>
+                  <label className="block font-semibold text-slate-700 mb-1">Occupation / Role *</label>
                   <input
                     type="text"
-                    value={editableAttendance.siteName?.value || ''}
-                    placeholder="e.g. Metro Line 3 Project"
+                    value={editableAgreement.occupation?.value || ''}
                     onChange={(e) =>
-                      setEditableAttendance({
-                        ...editableAttendance,
-                        siteName: { ...editableAttendance.siteName, value: e.target.value, source: 'explicit' },
+                      setEditableAgreement({
+                        ...editableAgreement,
+                        occupation: { ...editableAgreement.occupation, value: e.target.value },
                       })
                     }
-                    className="w-full px-2.5 py-1.5 bg-white border border-slate-300 rounded-lg text-slate-800"
+                    placeholder="e.g. Construction Worker"
+                    className="w-full px-3 py-2 border border-slate-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500/30"
                   />
                 </div>
 
                 <div>
-                  <label className="block text-slate-600 font-medium mb-1">Occupation / Role</label>
-                  <input
-                    type="text"
-                    value={editableAttendance.occupation?.value || ''}
-                    placeholder="e.g. Mason / Rajmistri"
-                    onChange={(e) =>
-                      setEditableAttendance({
-                        ...editableAttendance,
-                        occupation: { ...editableAttendance.occupation, value: e.target.value, source: 'explicit' },
-                      })
-                    }
-                    className="w-full px-2.5 py-1.5 bg-white border border-slate-300 rounded-lg text-slate-800"
-                  />
-                </div>
-              </div>
-            </div>
-          )}
-
-          {/* Employer Linking Selector */}
-          <div className="bg-slate-50 border border-slate-200 rounded-xl p-3.5 space-y-2">
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-1">
-              <label className="text-xs font-bold text-slate-800 flex items-center gap-1.5">
-                <Briefcase className="w-4 h-4 text-amber-600" />
-                <span>Link Records to Employer Agreement:</span>
-              </label>
-              <span className="text-[11px] text-slate-500">
-                Links attendance & payment to selected contractor
-              </span>
-            </div>
-            <select
-              value={selectedEmploymentOption}
-              onChange={(e) => setSelectedEmploymentOption(e.target.value)}
-              className="w-full text-xs font-medium bg-white border border-slate-300 rounded-lg p-2.5 text-slate-800 focus:ring-2 focus:ring-amber-500 focus:outline-none"
-            >
-              <option value="new">
-                {editableAgreement ? '➕ Create New Employment Agreement (from details below)' : '➕ Create New Employment Agreement'}
-              </option>
-              {employmentsList.map((emp) => (
-                <option key={emp.id} value={emp.id}>
-                  🏢 {emp.employerName} — {emp.occupation} (₹{(emp.agreedRatePaise / 100).toFixed(0)}/{emp.wageType}) — {emp.workplaceName}
-                </option>
-              ))}
-            </select>
-            {selectedEmploymentOption !== 'new' && (
-              <p className="text-[11px] text-emerald-700 font-medium flex items-center gap-1">
-                <Check className="w-3.5 h-3.5" />
-                Records will be linked directly to this employer. Creating a duplicate agreement is not required.
-              </p>
-            )}
-          </div>
-
-          {/* Editable Payment Record Card */}
-          {editablePayment && (
-            <div className="border border-purple-200 rounded-xl p-4 bg-purple-50/30 space-y-3">
-              <div className="flex items-center justify-between border-b border-purple-100 pb-2">
-                <span className="text-xs font-bold text-purple-900 flex items-center gap-1.5">
-                  <IndianRupee className="w-4 h-4 text-purple-600" />
-                  Wage Payment Record
-                </span>
-                <span className="text-[11px] text-purple-700 font-medium">
-                  Status: Draft / Unsaved
-                </span>
-              </div>
-
-              <div className="grid grid-cols-1 md:grid-cols-3 gap-3 text-xs">
-                <div>
-                  <label className="block text-slate-600 font-medium mb-1">Payment Date</label>
-                  <input
-                    type="date"
-                    value={editablePayment.paymentDate?.value || ''}
-                    onChange={(e) =>
-                      setEditablePayment({
-                        ...editablePayment,
-                        paymentDate: { ...editablePayment.paymentDate, value: e.target.value, source: 'explicit' },
-                      })
-                    }
-                    className="w-full px-2.5 py-1.5 bg-white border border-slate-300 rounded-lg text-slate-800"
-                  />
-                </div>
-
-                <div>
-                  <label className="block text-slate-600 font-medium mb-1">Amount Paid (Rupees)</label>
-                  <input
-                    type="number"
-                    min="0"
-                    value={editablePayment.amountPaidRupees?.value ?? ''}
-                    onChange={(e) => {
-                      const val = e.target.value ? parseFloat(e.target.value) : null;
-                      setEditablePayment({
-                        ...editablePayment,
-                        amountPaidRupees: { ...editablePayment.amountPaidRupees, value: val, source: 'explicit' },
-                        amountPaidPaise: {
-                          ...editablePayment.amountPaidPaise,
-                          value: val !== null ? Math.round(val * 100) : null,
-                        },
-                      });
-                    }}
-                    className="w-full px-2.5 py-1.5 bg-white border border-slate-300 rounded-lg text-slate-800"
-                  />
-                  {editablePayment.amountPaidPaise?.value !== null && editablePayment.amountPaidPaise?.value !== undefined && (
-                    <span className="text-[10px] text-purple-700 font-semibold">
-                      Stored as: {editablePayment.amountPaidPaise.value} paise
-                    </span>
-                  )}
-                </div>
-
-                <div>
-                  <label className="block text-slate-600 font-medium mb-1">Payment Mode</label>
+                  <label className="block font-semibold text-slate-700 mb-1">Wage Type *</label>
                   <select
-                    value={editablePayment.paymentMode?.value || 'cash'}
-                    onChange={(e: any) =>
-                      setEditablePayment({
-                        ...editablePayment,
-                        paymentMode: { ...editablePayment.paymentMode, value: e.target.value, source: 'explicit' },
+                    value={editableAgreement.wageType?.value || 'daily'}
+                    onChange={(e) =>
+                      setEditableAgreement({
+                        ...editableAgreement,
+                        wageType: {
+                          ...editableAgreement.wageType,
+                          value: e.target.value as 'daily' | 'hourly' | 'piece_rate' | 'monthly',
+                        },
                       })
                     }
-                    className="w-full px-2.5 py-1.5 bg-white border border-slate-300 rounded-lg text-slate-800"
+                    className="w-full px-3 py-2 border border-slate-300 rounded-xl bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500/30"
                   >
-                    <option value="cash">Cash (नकद)</option>
-                    <option value="upi">UPI (GPay/PhonePe/Paytm)</option>
-                    <option value="bank_transfer">Bank Transfer (NEFT/IMPS)</option>
-                    <option value="cheque">Cheque</option>
-                    <option value="other">Other</option>
+                    <option value="daily">Daily Wage</option>
+                    <option value="hourly">Hourly Wage</option>
+                    <option value="monthly">Monthly Salary</option>
+                    <option value="piece_rate">Piece Rate</option>
                   </select>
                 </div>
 
                 <div>
-                  <label className="block text-slate-600 font-medium mb-1">Paid By (Payer Name)</label>
-                  <input
-                    type="text"
-                    value={editablePayment.payerName?.value || ''}
-                    placeholder="e.g. Contractor Sharma"
-                    onChange={(e) =>
-                      setEditablePayment({
-                        ...editablePayment,
-                        payerName: { ...editablePayment.payerName, value: e.target.value, source: 'explicit' },
-                      })
-                    }
-                    className="w-full px-2.5 py-1.5 bg-white border border-slate-300 rounded-lg text-slate-800"
-                  />
-                </div>
-
-                {/* Promised vs Received Payment Selector */}
-                <div className="md:col-span-3 bg-white p-3 rounded-lg border border-purple-200 mt-1">
-                  <label className="block text-slate-700 font-bold mb-1.5 text-xs">Payment Nature / Verification Status</label>
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                    <label className={`flex items-center gap-2 p-2 rounded-lg border text-xs cursor-pointer transition-colors ${!isPromisedPayment ? 'bg-purple-50 border-purple-400 text-purple-900 font-semibold' : 'bg-white border-slate-200 text-slate-700'}`}>
-                      <input
-                        type="radio"
-                        name="paymentNature"
-                        checked={!isPromisedPayment}
-                        onChange={() => setIsPromisedPayment(false)}
-                        className="text-purple-600 focus:ring-purple-500"
-                      />
-                      <span>Payment Received (Cash / UPI / Bank in hand)</span>
-                    </label>
-                    <label className={`flex items-center gap-2 p-2 rounded-lg border text-xs cursor-pointer transition-colors ${isPromisedPayment ? 'bg-amber-50 border-amber-400 text-amber-900 font-semibold' : 'bg-white border-slate-200 text-slate-700'}`}>
-                      <input
-                        type="radio"
-                        name="paymentNature"
-                        checked={isPromisedPayment}
-                        onChange={() => setIsPromisedPayment(true)}
-                        className="text-amber-600 focus:ring-amber-500"
-                      />
-                      <span>Payment Promised / Expected (Future wage promise)</span>
-                    </label>
-                  </div>
-                  {isPromisedPayment && (
-                    <div className="mt-2 text-[11px] text-amber-800 bg-amber-100/70 p-2.5 rounded-md flex items-start gap-1.5">
-                      <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
-                      <span>
-                        <strong>Statutory Wage Protection:</strong> This will be recorded as <strong>₹0 received</strong> and <strong>₹{editablePayment.amountPaidRupees?.value || 0} due (Status: Pending)</strong>. Promises are never treated as paid wages until you confirm receipt.
-                      </span>
-                    </div>
-                  )}
-                </div>
-              </div>
-            </div>
-          )}
-
-          {/* Editable Agreement Record Card */}
-          {editableAgreement && (
-            <div className="border border-blue-200 rounded-xl p-4 bg-blue-50/30 space-y-3">
-              <div className="flex items-center justify-between border-b border-blue-100 pb-2">
-                <span className="text-xs font-bold text-blue-900 flex items-center gap-1.5">
-                  <Briefcase className="w-4 h-4 text-blue-600" />
-                  Employment Agreement Record
-                </span>
-                <span className="text-[11px] text-blue-700 font-medium">
-                  Status: Draft / Unsaved
-                </span>
-              </div>
-
-              <div className="grid grid-cols-1 md:grid-cols-3 gap-3 text-xs">
-                <div>
-                  <label className="block text-slate-600 font-medium mb-1">Employer / Contractor Name</label>
-                  <input
-                    type="text"
-                    value={editableAgreement.employerName?.value || ''}
-                    placeholder="e.g. Patel Builders"
-                    onChange={(e) =>
-                      setEditableAgreement({
-                        ...editableAgreement,
-                        employerName: { ...editableAgreement.employerName, value: e.target.value, source: 'explicit' },
-                      })
-                    }
-                    className="w-full px-2.5 py-1.5 bg-white border border-slate-300 rounded-lg text-slate-800"
-                  />
-                </div>
-
-                <div>
-                  <label className="block text-slate-600 font-medium mb-1">Occupation</label>
-                  <input
-                    type="text"
-                    value={editableAgreement.occupation?.value || ''}
-                    placeholder="e.g. Carpenter / Badhai"
-                    onChange={(e) =>
-                      setEditableAgreement({
-                        ...editableAgreement,
-                        occupation: { ...editableAgreement.occupation, value: e.target.value, source: 'explicit' },
-                      })
-                    }
-                    className="w-full px-2.5 py-1.5 bg-white border border-slate-300 rounded-lg text-slate-800"
-                  />
-                </div>
-
-                <div>
-                  <label className="block text-slate-600 font-medium mb-1">Agreed Rate (Rupees)</label>
+                  <label className="block font-semibold text-slate-700 mb-1">Agreed Wage Rate (₹) *</label>
                   <input
                     type="number"
-                    min="0"
+                    min="1"
+                    step="1"
                     value={editableAgreement.agreedRateRupees?.value ?? ''}
                     onChange={(e) => {
-                      const val = e.target.value ? parseFloat(e.target.value) : null;
+                      const val = e.target.value === '' ? null : Number(e.target.value);
                       setEditableAgreement({
                         ...editableAgreement,
-                        agreedRateRupees: { ...editableAgreement.agreedRateRupees, value: val, source: 'explicit' },
+                        agreedRateRupees: { ...editableAgreement.agreedRateRupees, value: val },
                         agreedRatePaise: {
                           ...editableAgreement.agreedRatePaise,
                           value: val !== null ? Math.round(val * 100) : null,
                         },
                       });
                     }}
-                    className="w-full px-2.5 py-1.5 bg-white border border-slate-300 rounded-lg text-slate-800"
+                    placeholder="e.g. 800"
+                    className="w-full px-3 py-2 border border-slate-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500/30"
                   />
-                  {editableAgreement.agreedRatePaise?.value !== null && editableAgreement.agreedRatePaise?.value !== undefined && (
-                    <span className="text-[10px] text-blue-700 font-semibold">
-                      Stored as: {editableAgreement.agreedRatePaise.value} paise
-                    </span>
-                  )}
                 </div>
 
                 <div>
-                  <label className="block text-slate-600 font-medium mb-1">Wage Type</label>
-                  <select
-                    value={editableAgreement.wageType?.value || 'daily'}
-                    onChange={(e: any) =>
+                  <label className="block font-semibold text-slate-700 mb-1">Regular Hours / Day</label>
+                  <input
+                    type="number"
+                    min="1"
+                    max="24"
+                    step="0.5"
+                    value={editableAgreement.standardHoursPerDay?.value ?? ''}
+                    onChange={(e) => {
+                      const val = e.target.value === '' ? null : Number(e.target.value);
                       setEditableAgreement({
                         ...editableAgreement,
-                        wageType: { ...editableAgreement.wageType, value: e.target.value, source: 'explicit' },
-                      })
-                    }
-                    className="w-full px-2.5 py-1.5 bg-white border border-slate-300 rounded-lg text-slate-800"
-                  >
-                    <option value="daily">Daily (प्रतिदिन)</option>
-                    <option value="hourly">Hourly (प्रति घंटा)</option>
-                    <option value="piece_rate">Piece Rate (काम के हिसाब से)</option>
-                    <option value="monthly">Monthly (मासिक)</option>
-                  </select>
+                        standardHoursPerDay: {
+                          value: val,
+                          source: 'explicit',
+                          confidence: 'high',
+                        },
+                      });
+                    }}
+                    placeholder="e.g. 8"
+                    className="w-full px-3 py-2 border border-slate-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500/30"
+                  />
                 </div>
 
                 <div>
-                  <label className="block text-slate-600 font-medium mb-1">Start Date</label>
+                  <label className="block font-semibold text-slate-700 mb-1">Agreed Overtime Rate (₹ / hr)</label>
+                  <input
+                    type="number"
+                    min="0"
+                    step="1"
+                    value={editableAgreement.overtimeRateRupees?.value ?? ''}
+                    onChange={(e) => {
+                      const val = e.target.value === '' ? null : Number(e.target.value);
+                      setEditableAgreement({
+                        ...editableAgreement,
+                        overtimeRateRupees: {
+                          value: val,
+                          source: 'explicit',
+                          confidence: 'high',
+                        },
+                        overtimeRatePaise: {
+                          value: val !== null ? Math.round(val * 100) : null,
+                          source: 'explicit',
+                          confidence: 'high',
+                        },
+                      });
+                    }}
+                    placeholder="e.g. 150"
+                    className="w-full px-3 py-2 border border-slate-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500/30"
+                  />
+                </div>
+
+                <div>
+                  <label className="block font-semibold text-slate-700 mb-1">Workplace / Site Name</label>
+                  <input
+                    type="text"
+                    value={editableAgreement.workplaceName?.value || ''}
+                    onChange={(e) =>
+                      setEditableAgreement({
+                        ...editableAgreement,
+                        workplaceName: { ...editableAgreement.workplaceName, value: e.target.value },
+                      })
+                    }
+                    placeholder="e.g. Andheri Site"
+                    className="w-full px-3 py-2 border border-slate-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500/30"
+                  />
+                </div>
+
+                <div>
+                  <label className="block font-semibold text-slate-700 mb-1">District / City</label>
+                  <input
+                    type="text"
+                    value={editableAgreement.workplaceDistrict?.value || ''}
+                    onChange={(e) =>
+                      setEditableAgreement({
+                        ...editableAgreement,
+                        workplaceDistrict: {
+                          value: e.target.value,
+                          source: 'explicit',
+                          confidence: 'high',
+                        },
+                      })
+                    }
+                    placeholder={profile?.district || 'e.g. Mumbai'}
+                    className="w-full px-3 py-2 border border-slate-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500/30"
+                  />
+                </div>
+
+                <div>
+                  <label className="block font-semibold text-slate-700 mb-1">State</label>
+                  <input
+                    type="text"
+                    value={editableAgreement.workplaceState?.value || ''}
+                    onChange={(e) =>
+                      setEditableAgreement({
+                        ...editableAgreement,
+                        workplaceState: {
+                          value: e.target.value,
+                          source: 'explicit',
+                          confidence: 'high',
+                        },
+                      })
+                    }
+                    placeholder={profile?.state || 'e.g. Maharashtra'}
+                    className="w-full px-3 py-2 border border-slate-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500/30"
+                  />
+                </div>
+
+                <div>
+                  <label className="block font-semibold text-slate-700 mb-1">Start Date *</label>
                   <input
                     type="date"
                     value={editableAgreement.startDate?.value || ''}
                     onChange={(e) =>
                       setEditableAgreement({
                         ...editableAgreement,
-                        startDate: { ...editableAgreement.startDate, value: e.target.value, source: 'explicit' },
+                        startDate: { ...editableAgreement.startDate, value: e.target.value },
                       })
                     }
-                    className="w-full px-2.5 py-1.5 bg-white border border-slate-300 rounded-lg text-slate-800"
+                    className="w-full px-3 py-2 border border-slate-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500/30"
+                  />
+                </div>
+
+                <div>
+                  <label className="block font-semibold text-slate-700 mb-1">End Date (Optional)</label>
+                  <input
+                    type="date"
+                    value={editableAgreement.endDate?.value || ''}
+                    onChange={(e) =>
+                      setEditableAgreement({
+                        ...editableAgreement,
+                        endDate: { value: e.target.value || null, source: 'explicit', confidence: 'high' },
+                      })
+                    }
+                    className="w-full px-3 py-2 border border-slate-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500/30"
+                  />
+                </div>
+
+                {editableAgreement.wageType?.value === 'piece_rate' && (
+                  <div>
+                    <label className="block font-semibold text-slate-700 mb-1">Piece Rate Unit</label>
+                    <input
+                      type="text"
+                      value={editableAgreement.pieceRateUnit?.value || ''}
+                      onChange={(e) =>
+                        setEditableAgreement({
+                          ...editableAgreement,
+                          pieceRateUnit: { value: e.target.value, source: 'explicit', confidence: 'high' },
+                        })
+                      }
+                      placeholder="e.g. per garment / per 1000 bricks"
+                      className="w-full px-3 py-2 border border-slate-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500/30"
+                    />
+                  </div>
+                )}
+              </div>
+            </div>
+          )}
+
+          {/* 2. DAILY ATTENDANCE CARD */}
+          {editableAttendance && (
+            <div className="border border-slate-200 rounded-2xl p-4 sm:p-5 space-y-4">
+              <div className="flex items-center justify-between gap-2 border-b border-slate-100 pb-3">
+                <div className="flex items-center gap-2">
+                  <div className="w-8 h-8 rounded-lg bg-blue-50 text-blue-600 flex items-center justify-center">
+                    <Calendar className="w-4 h-4" />
+                  </div>
+                  <div>
+                    <h3 className="text-sm font-bold text-slate-900">Attendance &amp; Overtime Log</h3>
+                    <p className="text-[11px] text-slate-500">
+                      Supports regular days and overtime-only shifts (0 regular hours with positive overtime)
+                    </p>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setEditableAttendance(null)}
+                  className="text-xs font-semibold text-rose-600 hover:text-rose-800 px-2 py-1 rounded-lg hover:bg-rose-50"
+                >
+                  Remove
+                </button>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5 text-xs">
+                <div>
+                  <label className="block font-semibold text-slate-700 mb-1">Work Date *</label>
+                  <input
+                    type="date"
+                    value={editableAttendance.workDate?.value || ''}
+                    onChange={(e) =>
+                      setEditableAttendance({
+                        ...editableAttendance,
+                        workDate: { ...editableAttendance.workDate, value: e.target.value },
+                      })
+                    }
+                    className="w-full px-3 py-2 border border-slate-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500/30"
+                  />
+                </div>
+
+                <div>
+                  <label className="block font-semibold text-slate-700 mb-1">Regular Hours</label>
+                  <input
+                    type="number"
+                    min="0"
+                    max="24"
+                    step="0.5"
+                    value={editableAttendance.regularHours?.value ?? 0}
+                    onChange={(e) =>
+                      setEditableAttendance({
+                        ...editableAttendance,
+                        regularHours: {
+                          ...editableAttendance.regularHours,
+                          value: e.target.value === '' ? 0 : Number(e.target.value),
+                        },
+                      })
+                    }
+                    className="w-full px-3 py-2 border border-slate-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500/30"
+                  />
+                </div>
+
+                <div>
+                  <label className="block font-semibold text-slate-700 mb-1">Overtime Hours</label>
+                  <input
+                    type="number"
+                    min="0"
+                    max="24"
+                    step="0.5"
+                    value={editableAttendance.overtimeHours?.value ?? 0}
+                    onChange={(e) =>
+                      setEditableAttendance({
+                        ...editableAttendance,
+                        overtimeHours: {
+                          ...editableAttendance.overtimeHours,
+                          value: e.target.value === '' ? 0 : Number(e.target.value),
+                        },
+                      })
+                    }
+                    className="w-full px-3 py-2 border border-slate-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500/30"
+                  />
+                </div>
+
+                <div>
+                  <label className="block font-semibold text-slate-700 mb-1">Contractor / Employer</label>
+                  <input
+                    type="text"
+                    value={editableAttendance.contractorName?.value || ''}
+                    onChange={(e) =>
+                      setEditableAttendance({
+                        ...editableAttendance,
+                        contractorName: { ...editableAttendance.contractorName, value: e.target.value },
+                      })
+                    }
+                    placeholder={selectedExistingEmployment?.employerName || 'Optional'}
+                    className="w-full px-3 py-2 border border-slate-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500/30"
+                  />
+                </div>
+
+                <div className="sm:col-span-2">
+                  <label className="block font-semibold text-slate-700 mb-1">Work Site / Location</label>
+                  <input
+                    type="text"
+                    value={editableAttendance.siteName?.value || ''}
+                    onChange={(e) =>
+                      setEditableAttendance({
+                        ...editableAttendance,
+                        siteName: { ...editableAttendance.siteName, value: e.target.value },
+                      })
+                    }
+                    placeholder={selectedExistingEmployment?.workplaceName || 'Optional'}
+                    className="w-full px-3 py-2 border border-slate-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500/30"
                   />
                 </div>
               </div>
             </div>
           )}
 
-          {/* Worker Review, Confirmation & Persistent Storage Actions */}
-          <div className="border-t border-slate-200 pt-5 space-y-4">
-            {saveError && (
-              <div className="p-3.5 bg-red-50 border border-red-200 rounded-xl text-red-800 text-xs flex items-start gap-2">
-                <AlertCircle className="w-4 h-4 text-red-600 shrink-0 mt-0.5" />
+          {/* 3. WAGE PAYMENT CARD */}
+          {editablePayment && (
+            <div className="border border-slate-200 rounded-2xl p-4 sm:p-5 space-y-4">
+              <div className="flex items-center justify-between gap-2 border-b border-slate-100 pb-3">
+                <div className="flex items-center gap-2">
+                  <div className="w-8 h-8 rounded-lg bg-indigo-50 text-indigo-600 flex items-center justify-center">
+                    <IndianRupee className="w-4 h-4" />
+                  </div>
+                  <div>
+                    <h3 className="text-sm font-bold text-slate-900">Wage Payment Record</h3>
+                    <p className="text-[11px] text-slate-500">
+                      Clearly separate money actually received from promised or pending amounts
+                    </p>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setEditablePayment(null)}
+                  className="text-xs font-semibold text-rose-600 hover:text-rose-800 px-2 py-1 rounded-lg hover:bg-rose-50"
+                >
+                  Remove
+                </button>
+              </div>
+
+              {/* Received vs Promised Toggle */}
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                <button
+                  type="button"
+                  onClick={() => setIsPromisedPayment(false)}
+                  className={`p-3 rounded-xl border text-left transition-all ${
+                    !isPromisedPayment
+                      ? 'bg-emerald-50 border-emerald-300 text-emerald-900'
+                      : 'bg-white border-slate-200 text-slate-600 hover:bg-slate-50'
+                  }`}
+                >
+                  <div className="text-xs font-bold">Actual Payment Received</div>
+                  <div className="text-[11px] opacity-80 mt-0.5">Money already paid in cash, UPI, or bank transfer</div>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setIsPromisedPayment(true)}
+                  className={`p-3 rounded-xl border text-left transition-all ${
+                    isPromisedPayment
+                      ? 'bg-amber-50 border-amber-300 text-amber-900'
+                      : 'bg-white border-slate-200 text-slate-600 hover:bg-slate-50'
+                  }`}
+                >
+                  <div className="text-xs font-bold">Promised / Pending (Not Received)</div>
+                  <div className="text-[11px] opacity-80 mt-0.5">Tracked separately — never counted as received wages</div>
+                </button>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5 text-xs">
                 <div>
-                  <p className="font-bold">Confirmation or Persistence Error</p>
-                  <p className="mt-0.5 leading-relaxed">{saveError}</p>
-                </div>
-              </div>
-            )}
-
-            {saveResponse && (
-              <div className="p-4 bg-emerald-50 border border-emerald-300 rounded-xl text-emerald-900 text-xs space-y-3">
-                <div className="flex items-center gap-2 font-bold text-sm text-emerald-800">
-                  <CheckCircle2 className="w-5 h-5 text-emerald-600 shrink-0" />
-                  <span>{saveResponse.message}</span>
-                  {saveResponse.isDuplicate && (
-                    <span className="px-2 py-0.5 bg-amber-100 text-amber-800 text-[10px] font-semibold rounded-full border border-amber-300">
-                      Duplicate Prevented
-                    </span>
-                  )}
+                  <label className="block font-semibold text-slate-700 mb-1">
+                    {isPromisedPayment ? 'Date Promised *' : 'Payment Date *'}
+                  </label>
+                  <input
+                    type="date"
+                    value={editablePayment.paymentDate?.value || ''}
+                    onChange={(e) =>
+                      setEditablePayment({
+                        ...editablePayment,
+                        paymentDate: { ...editablePayment.paymentDate, value: e.target.value },
+                      })
+                    }
+                    className="w-full px-3 py-2 border border-slate-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500/30"
+                  />
                 </div>
 
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 text-xs bg-white/70 p-3 rounded-lg border border-emerald-200">
-                  <div>
-                    <span className="text-slate-500 block">Employment Agreement</span>
-                    <span className="font-bold text-slate-800">
-                      {saveResponse.savedRecords.employment
-                        ? `✓ Saved (${saveResponse.savedRecords.employment.employerName})`
-                        : selectedEmploymentOption !== 'new'
-                        ? 'Linked to Existing'
-                        : 'None'}
-                    </span>
-                  </div>
-                  <div>
-                    <span className="text-slate-500 block">Attendance Record</span>
-                    <span className="font-bold text-slate-800">
-                      {saveResponse.savedRecords.attendance
-                        ? `✓ Saved (${saveResponse.savedRecords.attendance.workDate}, ${saveResponse.savedRecords.attendance.regularHours}h)`
-                        : 'None'}
-                    </span>
-                  </div>
-                  <div>
-                    <span className="text-slate-500 block">Payment Record</span>
-                    <span className="font-bold text-slate-800">
-                      {saveResponse.savedRecords.payment
-                        ? `✓ Saved (₹${(saveResponse.savedRecords.payment.amountPaidPaise / 100).toFixed(0)} paid, ${saveResponse.savedRecords.payment.paymentStatus})`
-                        : 'None'}
-                    </span>
-                  </div>
-                </div>
-
-                <p className="text-[11px] text-emerald-700">
-                  Verification Status: <span className="font-mono font-bold bg-emerald-100 px-1 py-0.5 rounded">voice_logged</span> (Worker-asserted record. Worker records are never misrepresented as independent evidence).
-                </p>
-
-                <div className="flex flex-wrap items-center gap-3 pt-1">
-                  <button
-                    onClick={() => {
-                      window.location.hash = '#/records';
+                <div>
+                  <label className="block font-semibold text-slate-700 mb-1">
+                    {isPromisedPayment ? 'Promised Amount (₹) *' : 'Amount Received (₹) *'}
+                  </label>
+                  <input
+                    type="number"
+                    min="1"
+                    step="1"
+                    value={editablePayment.amountPaidRupees?.value ?? ''}
+                    onChange={(e) => {
+                      const val = e.target.value === '' ? null : Number(e.target.value);
+                      setEditablePayment({
+                        ...editablePayment,
+                        amountPaidRupees: { ...editablePayment.amountPaidRupees, value: val },
+                        amountPaidPaise: {
+                          ...editablePayment.amountPaidPaise,
+                          value: val !== null ? Math.round(val * 100) : null,
+                        },
+                      });
                     }}
-                    className="px-4 py-2 bg-emerald-700 hover:bg-emerald-800 text-white rounded-lg font-bold text-xs transition-colors flex items-center gap-1.5 shadow-xs"
+                    className="w-full px-3 py-2 border border-slate-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500/30"
+                  />
+                </div>
+
+                <div>
+                  <label className="block font-semibold text-slate-700 mb-1">Payment Mode</label>
+                  <select
+                    disabled={isPromisedPayment}
+                    value={isPromisedPayment ? 'unpaid' : editablePayment.paymentMode?.value || 'cash'}
+                    onChange={(e) =>
+                      setEditablePayment({
+                        ...editablePayment,
+                        paymentMode: {
+                          ...editablePayment.paymentMode,
+                          value: e.target.value as 'cash' | 'bank_transfer' | 'upi' | 'cheque' | 'unpaid' | 'other',
+                        },
+                      })
+                    }
+                    className="w-full px-3 py-2 border border-slate-300 rounded-xl bg-white disabled:bg-slate-100 focus:outline-none focus:ring-2 focus:ring-indigo-500/30"
                   >
-                    <Layers className="w-3.5 h-3.5" />
-                    <span>View All Records in History</span>
-                  </button>
-                  <button
-                    onClick={handleClear}
-                    className="px-4 py-2 bg-white hover:bg-slate-50 text-slate-700 border border-slate-300 rounded-lg font-semibold text-xs transition-colors"
-                  >
-                    Log Another Work Day
-                  </button>
+                    <option value="cash">Cash</option>
+                    <option value="upi">UPI</option>
+                    <option value="bank_transfer">Bank Transfer</option>
+                    <option value="cheque">Cheque</option>
+                    <option value="unpaid">Unpaid / Promised</option>
+                    <option value="other">Other</option>
+                  </select>
+                </div>
+
+                <div>
+                  <label className="block font-semibold text-slate-700 mb-1">Paid / Promised By</label>
+                  <input
+                    type="text"
+                    value={editablePayment.payerName?.value || ''}
+                    onChange={(e) =>
+                      setEditablePayment({
+                        ...editablePayment,
+                        payerName: { ...editablePayment.payerName, value: e.target.value },
+                      })
+                    }
+                    placeholder={selectedExistingEmployment?.employerName || 'Optional'}
+                    className="w-full px-3 py-2 border border-slate-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500/30"
+                  />
                 </div>
               </div>
-            )}
+            </div>
+          )}
 
-            <div className="flex flex-col sm:flex-row items-center justify-between gap-4">
-              <div className="text-xs text-slate-500">
-                <span className="font-semibold text-slate-700">Explicit Worker Review:</span> Records are only saved upon clicking confirm. AI-extracted items are never auto-persisted.
+          {/* Save Errors */}
+          {saveError && (
+            <div className="p-3.5 bg-rose-50 border border-rose-200 rounded-xl text-rose-800 text-xs flex items-start gap-2.5">
+              <AlertTriangle className="w-4 h-4 text-rose-600 shrink-0 mt-0.5" />
+              <span>{saveError}</span>
+            </div>
+          )}
+
+          {/* Save Success Feedback */}
+          {saveResponse && (
+            <div className="p-4 bg-emerald-50 border border-emerald-200 rounded-xl space-y-2.5">
+              <div className="flex items-start gap-2.5 text-emerald-900">
+                <CheckCircle2 className="w-5 h-5 text-emerald-600 shrink-0 mt-0.5" />
+                <div className="text-xs space-y-1">
+                  <p className="font-bold text-sm">
+                    {saveResponse.isDuplicate
+                      ? 'Duplicate submission prevented — your confirmed record is already saved.'
+                      : 'Confirmed records saved securely!'}
+                  </p>
+                  <p className="text-emerald-800">
+                    Saved as <strong>Worker Confirmed</strong> ({formatInputSource(lastInputSource)}). Worker-confirmed
+                    records document your account and are not independently verified by an employer or authority.
+                  </p>
+                </div>
               </div>
+              <div className="flex flex-wrap items-center gap-2 pt-1">
+                {onNavigate && (
+                  <button
+                    type="button"
+                    onClick={() => onNavigate('records')}
+                    className="px-3.5 py-2 bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-700 hover:to-indigo-700 text-white rounded-xl text-xs font-semibold transition-all"
+                  >
+                    View in Employment Records
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={handleClear}
+                  className="px-3.5 py-2 bg-white hover:bg-slate-50 text-slate-700 border border-slate-200 rounded-xl text-xs font-semibold transition-colors"
+                >
+                  Log Another Entry
+                </button>
+              </div>
+            </div>
+          )}
+
+          {/* Explicit Worker Confirmation Footer */}
+          {!saveResponse && (
+            <div className="pt-3 border-t border-slate-100 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <p className="text-[11px] text-slate-500 leading-relaxed max-w-xl">
+                By clicking <strong>Confirm &amp; Save Records</strong>, you verify these details are accurate to the best of
+                your knowledge. Saved entries are marked as <strong>Worker Confirmed</strong>.
+              </p>
               <button
+                type="button"
                 onClick={handleConfirmAndSave}
                 disabled={isSavingRecords}
-                className="w-full sm:w-auto px-6 py-2.5 bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white rounded-xl text-xs font-bold transition-all shadow-sm flex items-center justify-center gap-2"
+                className="px-5 py-2.5 bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-700 hover:to-indigo-700 disabled:opacity-50 text-white rounded-xl text-xs font-semibold shadow-sm flex items-center justify-center gap-2 shrink-0 transition-all"
               >
-                {isSavingRecords ? (
-                  <>
-                    <div className="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin" />
-                    <span>Saving Confirmed Records...</span>
-                  </>
-                ) : (
-                  <>
-                    <Save className="w-4 h-4" />
-                    <span>Confirm & Save Records</span>
-                  </>
-                )}
+                {isSavingRecords ? <Loader2 className="w-4 h-4 animate-spin" /> : <Save className="w-4 h-4" />}
+                <span>{isSavingRecords ? 'Saving Safely...' : 'Confirm & Save Records'}</span>
               </button>
             </div>
-          </div>
+          )}
         </div>
       )}
     </div>
   );
 };
-
-export default VoiceLoggingView;

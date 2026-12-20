@@ -22,6 +22,9 @@ export interface ConfirmedAgreementInput {
   occupation: string;
   wageType: WageType;
   agreedRatePaise: number;
+  standardHoursPerDay?: number;
+  overtimeRatePaise?: number;
+  pieceRateUnit?: string;
   startDate: string; // YYYY-MM-DD
   endDate?: string;
 }
@@ -55,7 +58,7 @@ export interface ConfirmedPaymentInput {
 export interface BatchConfirmationRequest {
   idempotencyKey?: string;
   originalTranscript?: string;
-  inputSource?: 'voice_recording' | 'manual_text';
+  inputSource?: 'voice_recording' | 'audio_upload' | 'manual_text';
   selectedEmploymentId?: string; // Existing employment to link to
   agreement?: ConfirmedAgreementInput;
   attendance?: ConfirmedAttendanceInput;

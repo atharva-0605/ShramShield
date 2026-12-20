@@ -1,12 +1,14 @@
 import {
   createUserWithEmailAndPassword,
   signInWithEmailAndPassword,
+  signInWithCustomToken,
   signOut,
   sendPasswordResetEmail,
   onAuthStateChanged,
   type User,
   setPersistence,
   browserLocalPersistence,
+  browserSessionPersistence,
 } from 'firebase/auth';
 import { getFirebaseAuth } from './firebase';
 
@@ -36,6 +38,17 @@ export class AuthService {
     const auth = this.getAuthInstance();
     await setPersistence(auth, browserLocalPersistence);
     const userCredential = await signInWithEmailAndPassword(auth, email.trim(), password);
+    return userCredential.user;
+  }
+
+  /**
+   * Sign in an isolated evaluator demo session using a Firebase Custom Token
+   * Uses browserSessionPersistence so demo sessions automatically clear when tab closes.
+   */
+  public async loginWithCustomToken(customToken: string): Promise<User> {
+    const auth = this.getAuthInstance();
+    await setPersistence(auth, browserSessionPersistence);
+    const userCredential = await signInWithCustomToken(auth, customToken);
     return userCredential.user;
   }
 

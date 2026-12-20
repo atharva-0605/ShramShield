@@ -33,6 +33,67 @@ import {
   DataSufficiency,
 } from '../types/wageCalculation.types';
 
+export interface ClassifiedPayment {
+  isPromised: boolean;
+  isReceived: boolean;
+  amountPaidPaise: number;
+  pendingAmountPaise: number;
+  deductionsPaise: number;
+}
+
+/**
+ * Shared deterministic payment classification rule used by both the wage engine
+ * and dashboard summaries. Promised, pending, delayed, defaulted, or unpaid records
+ * are NEVER counted as received wages.
+ */
+export function classifyPaymentRecord(payment: {
+  isPromisedPayment?: boolean;
+  paymentStatus?: string;
+  paymentMode?: string;
+  amountPaidPaise?: number;
+  amountDuePaise?: number;
+  deductionsPaise?: number;
+}): ClassifiedPayment {
+  const isPromised =
+    payment.isPromisedPayment === true ||
+    payment.paymentStatus === 'pending' ||
+    payment.paymentStatus === 'delayed' ||
+    payment.paymentStatus === 'defaulted' ||
+    payment.paymentMode === 'unpaid';
+
+  const isReceived =
+    !isPromised && (payment.paymentStatus === 'full' || payment.paymentStatus === 'partial');
+
+  const amountPaidPaise =
+    typeof payment.amountPaidPaise === 'number' && payment.amountPaidPaise >= 0
+      ? payment.amountPaidPaise
+      : 0;
+
+  const amountDuePaise =
+    typeof payment.amountDuePaise === 'number' && payment.amountDuePaise >= 0
+      ? payment.amountDuePaise
+      : 0;
+
+  const pendingAmountPaise = isReceived
+    ? 0
+    : amountPaidPaise > 0
+      ? amountPaidPaise
+      : amountDuePaise;
+
+  const deductionsPaise =
+    typeof payment.deductionsPaise === 'number' && payment.deductionsPaise > 0
+      ? payment.deductionsPaise
+      : 0;
+
+  return {
+    isPromised,
+    isReceived,
+    amountPaidPaise,
+    pendingAmountPaise,
+    deductionsPaise,
+  };
+}
+
 export class WageCalculationService {
   /**
    * Deterministically calculates expected wages, recorded deductions, actual payments,
@@ -343,13 +404,24 @@ export class WageCalculationService {
 
     // 8. Process Payments & Reconcile Received vs Promised
     const filteredPayments = empPayments.filter((p) => {
-      // Include if payment falls within the calculation period or overlaps
-      const pDate = p.paymentDate;
-      if (pDate >= effectiveStartDate! && pDate <= effectiveEndDate!) return true;
+      // Full employment calculation (no explicit start/end filter): include all payments
+      // recorded for this employment agreement, including settlements made after the final
+      // attendance date, without expanding daysInPeriod to unworked days.
+      if (period.isFullEmploymentPeriod) {
+        return true;
+      }
+
+      // Explicit date window: if payment specifies its covered wage period, match strictly on
+      // period overlap (excludes unrelated periods while allowing post-period settlement dates).
       if (p.periodStartDate && p.periodEndDate) {
         return p.periodStartDate <= effectiveEndDate! && p.periodEndDate >= effectiveStartDate!;
       }
-      return false;
+
+      const pDate = p.paymentDate;
+      if (query.startDate && !query.endDate) {
+        return pDate >= effectiveStartDate!;
+      }
+      return pDate >= effectiveStartDate! && pDate <= effectiveEndDate!;
     });
 
     filteredPayments.sort((a, b) => a.paymentDate.localeCompare(b.paymentDate));
@@ -364,27 +436,13 @@ export class WageCalculationService {
     for (const payment of filteredPayments) {
       usedPaymentIds.push(payment.id);
 
-      const isPromised =
-        payment.isPromisedPayment === true ||
-        payment.paymentStatus === 'pending' ||
-        payment.paymentStatus === 'delayed' ||
-        payment.paymentStatus === 'defaulted' ||
-        payment.paymentMode === 'unpaid';
-
-      const isReceived = !isPromised && (payment.paymentStatus === 'full' || payment.paymentStatus === 'partial');
-
-      const amountPaid = typeof payment.amountPaidPaise === 'number' && payment.amountPaidPaise >= 0
-        ? payment.amountPaidPaise
-        : 0;
-
-      const deductions = typeof payment.deductionsPaise === 'number' && payment.deductionsPaise > 0
-        ? payment.deductionsPaise
-        : 0;
+      const classified = classifyPaymentRecord(payment);
+      const { isPromised, isReceived, amountPaidPaise: amountPaid, pendingAmountPaise, deductionsPaise: deductions } = classified;
 
       if (isReceived) {
         actualPaymentsPaise += amountPaid;
       } else {
-        pendingPaymentsPaise += (amountPaid > 0 ? amountPaid : (payment.amountDuePaise || 0));
+        pendingPaymentsPaise += pendingAmountPaise;
       }
 
       paymentDeductionsPaise += deductions;

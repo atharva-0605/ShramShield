@@ -124,12 +124,21 @@ class FirebaseAdminService {
 
     try {
       const auth = this.getAuth();
+      const authTimeoutMs = 12000;
       const listPromise = auth.listUsers(1);
+      let timer: NodeJS.Timeout | undefined;
       const timeoutPromise = new Promise<never>((_, reject) => {
-        setTimeout(() => reject(new Error('Firebase Auth listUsers timed out after 5000ms')), 5000);
+        timer = setTimeout(
+          () => reject(new Error(`Firebase Auth listUsers timed out after ${authTimeoutMs}ms`)),
+          authTimeoutMs
+        );
       });
 
-      await Promise.race([listPromise, timeoutPromise]);
+      try {
+        await Promise.race([listPromise, timeoutPromise]);
+      } finally {
+        if (timer) clearTimeout(timer);
+      }
       const latencyMs = Date.now() - startTime;
 
       return {

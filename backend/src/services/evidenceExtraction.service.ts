@@ -158,7 +158,7 @@ Return strictly a JSON object matching this schema without any markdown wrapping
 
     let parsedResponse: any;
     try {
-      const response = await ai.models.generateContent({
+      const response = await geminiService.generateContentWithRetry({
         model,
         contents: [
           {
@@ -176,6 +176,7 @@ Return strictly a JSON object matching this schema without any markdown wrapping
             ],
           },
         ],
+        timeoutMs: 25000,
       });
 
       const responseText = response.text || '';

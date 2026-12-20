@@ -15,6 +15,9 @@ export interface AssistantChatResponse {
   reply: string;
   citations: ChatCitation[];
   sourcesUsed: string[];
+  retrievalMode?: 'hybrid_semantic' | 'keyword_fallback';
+  embeddingModel?: string;
+  retrievalNotice?: string;
 }
 
 export interface ChatMessageItem {
@@ -23,6 +26,9 @@ export interface ChatMessageItem {
   content: string;
   citations?: ChatCitation[];
   sourcesUsed?: string[];
+  retrievalMode?: 'hybrid_semantic' | 'keyword_fallback';
+  embeddingModel?: string;
+  retrievalNotice?: string;
   timestamp: string;
 }
 

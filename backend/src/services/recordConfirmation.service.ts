@@ -21,6 +21,7 @@ import {
   BatchConfirmationResponse,
   RecordsSummaryResponse,
 } from '../types/recordConfirmation.types';
+import { classifyPaymentRecord } from './wageCalculation.service';
 
 export class RecordConfirmationService {
   /**
@@ -37,23 +38,43 @@ export class RecordConfirmationService {
     const firestore = firebaseAdminService.getFirestore();
     const cleanUid = workerUid.trim();
 
-    // 1. Idempotency Check
+    // 1. Atomic Idempotency Lock (prevents duplicate records on retries & concurrent submissions)
     const idempotencyKey = request.idempotencyKey?.trim() || null;
-    if (idempotencyKey) {
-      const idempDoc = await firestore
-        .collection('workers')
-        .doc(cleanUid)
-        .collection('_idempotency')
-        .doc(idempotencyKey)
-        .get();
+    const idempRef = idempotencyKey
+      ? firestore.collection('workers').doc(cleanUid).collection('_idempotency').doc(idempotencyKey)
+      : null;
 
-      if (idempDoc.exists) {
-        const cachedData = idempDoc.data() as BatchConfirmationResponse;
+    if (idempRef) {
+      const lockOutcome = await firestore.runTransaction(async (tx) => {
+        const snap = await tx.get(idempRef);
+        if (snap.exists) {
+          const data = snap.data() as any;
+          if (data?.status === 'completed' && data?.response) {
+            return { state: 'completed' as const, response: data.response as BatchConfirmationResponse };
+          }
+          if (data?.savedRecords) {
+            return { state: 'completed' as const, response: data as BatchConfirmationResponse };
+          }
+          if (data?.status === 'in_progress') {
+            const startedAt = Date.parse(data.startedAt || '');
+            if (!Number.isNaN(startedAt) && Date.now() - startedAt < 30_000) {
+              return { state: 'in_progress' as const };
+            }
+          }
+        }
+        tx.set(idempRef, { status: 'in_progress', startedAt: new Date().toISOString() });
+        return { state: 'acquired' as const };
+      });
+
+      if (lockOutcome.state === 'completed') {
         return {
-          ...cachedData,
+          ...lockOutcome.response,
           isDuplicate: true,
           message: 'Records were previously confirmed and saved (duplicate submission prevented).',
         };
+      }
+      if (lockOutcome.state === 'in_progress') {
+        throw new Error('This confirmation is already being saved. Please wait a moment without submitting again.');
       }
     }
 
@@ -62,24 +83,29 @@ export class RecordConfirmationService {
       throw new Error('At least one confirmed record (agreement, attendance, or payment) must be provided.');
     }
 
-    // 3. Validation: Prevent defaulting missing hours or wages to zero
+    // 3. Validation: Prevent defaulting missing hours or wages to zero, while supporting valid overtime-only attendance
     if (request.attendance) {
       if (!request.attendance.workDate || !isValidISODate(request.attendance.workDate)) {
         throw new Error('Attendance work date is missing or invalid (YYYY-MM-DD required).');
       }
-      if (
-        request.attendance.regularHours === undefined ||
-        request.attendance.regularHours === null ||
-        typeof request.attendance.regularHours !== 'number' ||
-        request.attendance.regularHours <= 0
-      ) {
-        throw new Error('Regular working hours must be explicitly specified and greater than zero.');
+      const regHours = request.attendance.regularHours;
+      const otHours = request.attendance.overtimeHours ?? 0;
+
+      if (regHours === undefined || regHours === null || typeof regHours !== 'number' || Number.isNaN(regHours)) {
+        throw new Error('Regular working hours must be explicitly specified.');
       }
-      if (request.attendance.regularHours > 24) {
-        throw new Error('Regular working hours cannot exceed 24 hours per day.');
+      if (regHours < 0) {
+        throw new Error('Regular working hours cannot be negative.');
       }
-      if (request.attendance.overtimeHours && request.attendance.overtimeHours < 0) {
+      if (typeof otHours !== 'number' || Number.isNaN(otHours) || otHours < 0) {
         throw new Error('Overtime hours cannot be negative.');
+      }
+      const isOvertimeOnly = regHours === 0 && otHours > 0;
+      if (regHours === 0 && !isOvertimeOnly) {
+        throw new Error('Attendance must specify positive regular hours or positive overtime hours.');
+      }
+      if (regHours > 24 || otHours > 24 || regHours + otHours > 24) {
+        throw new Error('Total working hours (regular + overtime) cannot exceed 24 hours per day.');
       }
     }
 
@@ -151,99 +177,133 @@ export class RecordConfirmationService {
 
     let effectiveEmploymentId: string | undefined = request.selectedEmploymentId || undefined;
 
-    // Step A: Save Employment Agreement if present
-    if (request.agreement) {
-      const savedEmployment = await employmentRepository.create(cleanUid, {
-        employerName: request.agreement.employerName.trim(),
-        employerPhone: request.agreement.employerPhone?.trim() || undefined,
-        workplaceName: request.agreement.workplaceName?.trim() || 'General Work Site',
-        workplaceState: request.agreement.workplaceState?.trim() || defaultState,
-        workplaceDistrict: request.agreement.workplaceDistrict?.trim() || defaultDistrict,
-        occupation: request.agreement.occupation?.trim() || profileData.occupation || 'General Worker',
-        wageType: request.agreement.wageType || 'daily',
-        agreedRatePaise: request.agreement.agreedRatePaise,
-        startDate: request.agreement.startDate,
-        endDate: request.agreement.endDate || undefined,
-        status: 'active',
-        verificationStatus: 'voice_logged', // Worker-confirmed, not independent evidence
-      });
+    const sourceLabel =
+      request.inputSource === 'voice_recording'
+        ? 'Voice recording'
+        : request.inputSource === 'audio_upload'
+        ? 'Uploaded audio'
+        : 'Manual text entry';
 
-      savedRecords.employment = savedEmployment;
-      effectiveEmploymentId = savedEmployment.id;
-    }
+    try {
+      // Step A: Save Employment Agreement if present
+      if (request.agreement) {
+        const savedEmployment = await employmentRepository.create(cleanUid, {
+          employerName: request.agreement.employerName.trim(),
+          employerPhone: request.agreement.employerPhone?.trim() || undefined,
+          workplaceName: request.agreement.workplaceName?.trim() || 'General Work Site',
+          workplaceState: request.agreement.workplaceState?.trim() || defaultState,
+          workplaceDistrict: request.agreement.workplaceDistrict?.trim() || defaultDistrict,
+          occupation: request.agreement.occupation?.trim() || profileData.occupation || 'General Worker',
+          wageType: request.agreement.wageType || 'daily',
+          agreedRatePaise: request.agreement.agreedRatePaise,
+          standardHoursPerDay:
+            typeof request.agreement.standardHoursPerDay === 'number' && request.agreement.standardHoursPerDay > 0
+              ? request.agreement.standardHoursPerDay
+              : undefined,
+          overtimeRatePaise:
+            typeof request.agreement.overtimeRatePaise === 'number' && request.agreement.overtimeRatePaise > 0
+              ? request.agreement.overtimeRatePaise
+              : undefined,
+          pieceRateUnit: request.agreement.pieceRateUnit?.trim() || undefined,
+          startDate: request.agreement.startDate,
+          endDate: request.agreement.endDate || undefined,
+          status: 'active',
+          verificationStatus: 'worker_confirmed', // Kept strictly separate from inputSource
+        });
 
-    // Step B: Save Attendance Record if present
-    if (request.attendance) {
-      const savedAttendance = await attendanceRepository.create(cleanUid, {
-        employmentId: effectiveEmploymentId,
-        workDate: request.attendance.workDate,
-        regularHours: request.attendance.regularHours,
-        overtimeHours: request.attendance.overtimeHours || 0,
-        status: request.attendance.status || (request.attendance.regularHours >= 8 ? 'present' : 'half_day'),
-        siteName: request.attendance.siteName?.trim() || undefined,
-        contractorName: request.attendance.contractorName?.trim() || undefined,
-        notes: request.attendance.notes?.trim() || (request.originalTranscript ? `Spoken log: "${request.originalTranscript}"` : undefined),
-        verificationStatus: 'voice_logged', // Worker-confirmed, not independent evidence
-      });
+        savedRecords.employment = savedEmployment;
+        effectiveEmploymentId = savedEmployment.id;
+      }
 
-      savedRecords.attendance = savedAttendance;
-    }
+      // Step B: Save Attendance Record if present
+      if (request.attendance) {
+        const regHours = request.attendance.regularHours;
+        const otHours = request.attendance.overtimeHours || 0;
+        const inferredStatus =
+          regHours === 0 && otHours > 0
+            ? 'overtime_only'
+            : regHours >= 8
+            ? 'present'
+            : 'half_day';
 
-    // Step C: Save Payment Record if present
-    if (request.payment) {
-      const isPromised = Boolean(request.payment.isPromisedPayment);
-      const paidPaise = isPromised ? 0 : request.payment.amountPaidPaise;
-      const duePaise = request.payment.amountDuePaise || paidPaise;
-      const payStatus = isPromised
-        ? 'pending'
-        : paidPaise >= duePaise
-        ? 'full'
-        : paidPaise > 0
-        ? 'partial'
-        : 'pending';
+        const savedAttendance = await attendanceRepository.create(cleanUid, {
+          employmentId: effectiveEmploymentId,
+          workDate: request.attendance.workDate,
+          regularHours: regHours,
+          overtimeHours: otHours,
+          status: request.attendance.status || inferredStatus,
+          siteName: request.attendance.siteName?.trim() || undefined,
+          contractorName: request.attendance.contractorName?.trim() || undefined,
+          notes:
+            request.attendance.notes?.trim() ||
+            (request.originalTranscript ? `${sourceLabel}: "${request.originalTranscript}"` : undefined),
+          verificationStatus: 'worker_confirmed',
+        });
 
-      const savedPayment = await paymentRepository.create(cleanUid, {
-        employmentId: effectiveEmploymentId,
-        paymentDate: request.payment.paymentDate,
-        periodStartDate: request.payment.periodStartDate || request.payment.paymentDate,
-        periodEndDate: request.payment.periodEndDate || request.payment.paymentDate,
-        amountDuePaise: duePaise,
-        amountPaidPaise: paidPaise,
-        deductionsPaise: 0,
-        deductionReason: undefined,
-        paymentMode: isPromised ? 'unpaid' : (request.payment.paymentMode || 'cash'),
-        paymentStatus: payStatus,
-        payerName: request.payment.payerName?.trim() || undefined,
-        notes: request.payment.notes?.trim() || undefined,
-        transactionReference: isPromised ? 'PROMISED_WAGE' : undefined,
-        verificationStatus: 'voice_logged', // Worker-confirmed, not independent evidence
-      });
+        savedRecords.attendance = savedAttendance;
+      }
 
-      savedRecords.payment = savedPayment;
-    }
+      // Step C: Save Payment Record if present
+      if (request.payment) {
+        const isPromised = Boolean(request.payment.isPromisedPayment);
+        const paidPaise = isPromised ? 0 : request.payment.amountPaidPaise;
+        const duePaise = request.payment.amountDuePaise || paidPaise;
+        const payStatus = isPromised
+          ? 'pending'
+          : paidPaise >= duePaise
+          ? 'full'
+          : paidPaise > 0
+          ? 'partial'
+          : 'pending';
 
-    const now = new Date().toISOString();
-    const result: BatchConfirmationResponse = {
-      success: true,
-      message: 'Employment records confirmed and saved successfully.',
-      savedRecords,
-      confirmedAt: now,
-    };
+        const savedPayment = await paymentRepository.create(cleanUid, {
+          employmentId: effectiveEmploymentId,
+          paymentDate: request.payment.paymentDate,
+          periodStartDate: request.payment.periodStartDate || request.payment.paymentDate,
+          periodEndDate: request.payment.periodEndDate || request.payment.paymentDate,
+          amountDuePaise: duePaise,
+          amountPaidPaise: paidPaise,
+          deductionsPaise: 0,
+          deductionReason: undefined,
+          paymentMode: isPromised ? 'unpaid' : (request.payment.paymentMode || 'cash'),
+          paymentStatus: payStatus,
+          payerName: request.payment.payerName?.trim() || undefined,
+          isPromisedPayment: isPromised,
+          notes:
+            request.payment.notes?.trim() ||
+            (request.originalTranscript ? `${sourceLabel}: "${request.originalTranscript}"` : undefined),
+          transactionReference: isPromised ? 'PROMISED_WAGE' : undefined,
+          verificationStatus: 'worker_confirmed',
+        });
 
-    // Step D: Record Idempotency Key
-    if (idempotencyKey) {
-      await firestore
-        .collection('workers')
-        .doc(cleanUid)
-        .collection('_idempotency')
-        .doc(idempotencyKey)
-        .set({
-          ...result,
+        savedRecords.payment = savedPayment;
+      }
+
+      const now = new Date().toISOString();
+      const result: BatchConfirmationResponse = {
+        success: true,
+        message: 'Employment records confirmed and saved successfully.',
+        savedRecords,
+        confirmedAt: now,
+      };
+
+      // Step D: Mark Idempotency Key Completed
+      if (idempRef) {
+        await idempRef.set({
+          status: 'completed',
+          response: result,
+          inputSource: request.inputSource || 'manual_text',
           savedAt: now,
         });
-    }
+      }
 
-    return result;
+      return result;
+    } catch (persistErr) {
+      if (idempRef) {
+        await idempRef.delete().catch(() => {});
+      }
+      throw persistErr;
+    }
   }
 
   /**
@@ -276,12 +336,11 @@ export class RecordConfirmationService {
     let totalWagesReceivedPaise = 0;
     let totalWagesPendingPaise = 0;
     for (const pay of payments) {
-      totalWagesReceivedPaise += pay.amountPaidPaise || 0;
-      if (pay.paymentStatus === 'pending' || pay.paymentStatus === 'delayed') {
-        const remaining = (pay.amountDuePaise || 0) - (pay.amountPaidPaise || 0);
-        if (remaining > 0) {
-          totalWagesPendingPaise += remaining;
-        }
+      const classified = classifyPaymentRecord(pay);
+      if (classified.isReceived) {
+        totalWagesReceivedPaise += classified.amountPaidPaise;
+      } else {
+        totalWagesPendingPaise += classified.pendingAmountPaise;
       }
     }
 

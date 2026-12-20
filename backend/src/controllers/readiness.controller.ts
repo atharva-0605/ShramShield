@@ -8,19 +8,22 @@ interface CachedReadiness {
   timestampMs: number;
 }
 
-// In-memory cache for readiness checks (60 seconds TTL) to prevent expensive Gemini API rate limit exhaustion
-const CACHE_TTL_MS = 60 * 1000;
+// In-memory cache for readiness checks: 60s TTL for healthy responses, short 5s TTL for transient failures
+const HEALTHY_CACHE_TTL_MS = 60 * 1000;
+const FAILURE_CACHE_TTL_MS = 5 * 1000;
 let cachedReadiness: CachedReadiness | null = null;
 
 export const getReadinessStatus = async (req: Request, res: Response): Promise<void> => {
   const forceQuery = req.query.force === 'true';
   const forceKey = req.headers['x-readiness-key'] as string;
-  const configuredForceKey = process.env.READINESS_FORCE_KEY || 'shramshield-admin-dev';
+  const isProd = process.env.NODE_ENV === 'production';
+  // Never fall back to a hardcoded force key in production
+  const configuredForceKey = process.env.READINESS_FORCE_KEY || (isProd ? '' : 'shramshield-admin-dev');
   const now = Date.now();
 
   let forceRefresh = false;
   if (forceQuery) {
-    if (!forceKey || forceKey !== configuredForceKey) {
+    if (!configuredForceKey || !forceKey || forceKey !== configuredForceKey) {
       res.status(403).json({
         error: 'Forbidden',
         message: 'Readiness force-refresh override requires administrative authorization via X-Readiness-Key header.',
@@ -40,14 +43,19 @@ export const getReadinessStatus = async (req: Request, res: Response): Promise<v
     forceRefresh = true;
   }
 
-  // Return cached result if valid and not forced
-  if (!forceRefresh && cachedReadiness && now - cachedReadiness.timestampMs < CACHE_TTL_MS) {
+  // Return cached result if valid and not forced (never cache 503 failures for 60 seconds)
+  const activeTtlMs =
+    cachedReadiness && cachedReadiness.statusCode === 200
+      ? HEALTHY_CACHE_TTL_MS
+      : FAILURE_CACHE_TTL_MS;
+
+  if (!forceRefresh && cachedReadiness && now - cachedReadiness.timestampMs < activeTtlMs) {
     const ageMs = now - cachedReadiness.timestampMs;
     res.status(cachedReadiness.statusCode).json({
       ...cachedReadiness.payload,
       cached: true,
       cacheAgeMs: ageMs,
-      cacheTtlMs: CACHE_TTL_MS,
+      cacheTtlMs: activeTtlMs,
     });
     return;
   }
@@ -75,10 +83,12 @@ export const getReadinessStatus = async (req: Request, res: Response): Promise<v
     services: {
       gemini: {
         configured: geminiService.isConfigured(),
-        model: geminiService.getModelName(),
+        model: isProd ? 'configured' : geminiService.getModelName(),
         connected: geminiCheck.success,
         latencyMs: geminiCheck.latencyMs,
-        ...(geminiCheck.error && { error: geminiCheck.error }),
+        ...(geminiCheck.error && {
+          error: isProd ? 'Gemini connectivity check failed' : geminiCheck.error,
+        }),
       },
       firebase: {
         adminConfigured: firebaseAdminService.isConfigured(),
@@ -87,7 +97,9 @@ export const getReadinessStatus = async (req: Request, res: Response): Promise<v
           connected: authCheck.success,
           latencyMs: authCheck.latencyMs,
           ...(authCheck.message && { message: authCheck.message }),
-          ...(authCheck.error && { error: authCheck.error }),
+          ...(authCheck.error && {
+            error: isProd ? 'Firebase Auth connectivity check failed' : authCheck.error,
+          }),
         },
         firestore: {
           configured: firestoreCheck.configured,
@@ -99,7 +111,9 @@ export const getReadinessStatus = async (req: Request, res: Response): Promise<v
             delete: firestoreCheck.deleteOk ?? false,
           },
           ...(firestoreCheck.message && { message: firestoreCheck.message }),
-          ...(firestoreCheck.error && { error: firestoreCheck.error }),
+          ...(firestoreCheck.error && {
+            error: isProd ? 'Firestore connectivity check failed' : firestoreCheck.error,
+          }),
         },
         storage: {
           status: 'deferred',

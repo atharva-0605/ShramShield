@@ -33,7 +33,7 @@ interface GrievanceViewProps {
 }
 
 export const GrievanceView: React.FC<GrievanceViewProps> = () => {
-  const { profile } = useAuth();
+  const { profile, idToken, demoRefreshNonce } = useAuth();
 
   // Data states
   const [employments, setEmployments] = useState<EmploymentRecord[]>([]);
@@ -76,11 +76,12 @@ export const GrievanceView: React.FC<GrievanceViewProps> = () => {
 
   // Load employments, evidence, and saved grievances on mount
   useEffect(() => {
+    if (!idToken) return;
     const loadAll = async () => {
       setLoadingInitial(true);
       try {
         const [empRes, evRes, grievRes] = await Promise.all([
-          recordsService.getEmployments().catch(() => ({ items: [] })),
+          recordsService.getEmployments(50, idToken).catch(() => ({ items: [] })),
           evidenceService.getEvidenceList().catch(() => ({ items: [] })),
           grievanceService.getGrievances().catch(() => []),
         ]);
@@ -99,7 +100,7 @@ export const GrievanceView: React.FC<GrievanceViewProps> = () => {
     };
 
     loadAll();
-  }, []);
+  }, [idToken, demoRefreshNonce]);
 
   // Load discrepancies when employment changes
   useEffect(() => {
@@ -236,36 +237,36 @@ export const GrievanceView: React.FC<GrievanceViewProps> = () => {
   };
 
   return (
-    <div className="max-w-6xl mx-auto px-4 py-8 space-y-8">
+    <div className="max-w-6xl mx-auto px-4 py-6 space-y-5">
       {/* Top Banner */}
-      <div className="bg-white rounded-2xl p-6 sm:p-8 border border-slate-200 shadow-sm">
-        <div className="flex flex-col md:flex-row md:items-center justify-between gap-6">
-          <div className="flex items-start gap-4">
-            <div className="p-3.5 bg-amber-50 rounded-2xl text-amber-700 border border-amber-200 shadow-xs">
-              <FileSignature className="w-8 h-8" />
+      <div className="bg-white rounded-2xl p-5 sm:p-6 border border-slate-200/80 shadow-2xs">
+        <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
+          <div className="flex flex-col sm:flex-row sm:items-start gap-3.5 min-w-0">
+            <div className="p-3 bg-indigo-50 rounded-2xl text-indigo-600 border border-indigo-200 shadow-2xs w-fit shrink-0">
+              <FileSignature className="w-7 h-7" />
             </div>
-            <div>
-              <div className="flex items-center gap-2">
-                <h1 className="text-2xl sm:text-3xl font-bold text-slate-900 tracking-tight">
-                  AI Grievance & Petition Drafter
+            <div className="min-w-0">
+              <div className="flex flex-wrap items-center gap-2">
+                <h1 className="text-xl sm:text-2xl font-extrabold text-slate-900 tracking-tight">
+                  AI Grievance &amp; Petition Drafter
                 </h1>
-                <span className="px-2.5 py-0.5 rounded-full text-xs font-semibold bg-emerald-100 text-emerald-800 border border-emerald-200 flex items-center gap-1">
-                  <ShieldCheck className="w-3.5 h-3.5 text-emerald-600" /> Grounded Drafts
+                <span className="px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200 inline-flex items-center gap-1 whitespace-nowrap">
+                  <ShieldCheck className="w-3.5 h-3.5 text-emerald-600 shrink-0" /> Drafts Only
                 </span>
               </div>
-              <p className="text-sm text-slate-600 mt-1 max-w-2xl">
-                Draft professional, source-grounded representation letters in English, Hindi, or Marathi using your confirmed work logs and deterministic wage shortfall calculations.
+              <p className="text-xs sm:text-sm text-slate-600 mt-1 max-w-2xl leading-relaxed">
+                Draft professional, reviewable representation letters in English, Hindi, or Marathi using your confirmed work logs and deterministic wage shortfall calculations.
               </p>
             </div>
           </div>
 
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-2 shrink-0">
             <button
               onClick={() => {
                 const el = document.getElementById('savedGrievancesSection');
                 el?.scrollIntoView({ behavior: 'smooth' });
               }}
-              className="px-4 py-2 bg-slate-50 hover:bg-slate-100 text-slate-700 border border-slate-200 rounded-xl text-xs font-semibold transition-colors flex items-center gap-1.5"
+              className="px-4 py-2 bg-slate-50 hover:bg-indigo-50 text-slate-700 hover:text-indigo-700 border border-slate-200 hover:border-indigo-200 rounded-xl text-xs font-semibold transition-colors flex items-center gap-1.5 whitespace-nowrap"
             >
               <span>Saved Petitions ({savedGrievances.length})</span>
             </button>
@@ -295,12 +296,12 @@ export const GrievanceView: React.FC<GrievanceViewProps> = () => {
       </div>
 
       {/* Main Grid: Parameters Form & Draft Preview */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-8">
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
         {/* Left Column: Form Controls (5 cols) */}
-        <div className="lg:col-span-5 space-y-6">
-          <div className="bg-white rounded-2xl border border-slate-200 p-6 shadow-sm space-y-5">
+        <div className="lg:col-span-5 space-y-5">
+          <div className="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm space-y-4">
             <h2 className="text-base font-bold text-slate-900 border-b border-slate-100 pb-3 flex items-center gap-2">
-              <Sparkles className="w-4 h-4 text-amber-600" />
+              <Sparkles className="w-4 h-4 text-indigo-600" />
               <span>Grievance Parameters</span>
             </h2>
 
@@ -317,7 +318,7 @@ export const GrievanceView: React.FC<GrievanceViewProps> = () => {
                 <select
                   value={selectedEmploymentId}
                   onChange={(e) => setSelectedEmploymentId(e.target.value)}
-                  className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-medium text-slate-800 focus:bg-white focus:outline-none focus:ring-2 focus:ring-amber-500"
+                  className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-medium text-slate-800 focus:bg-white focus:border-indigo-500"
                 >
                   {employments.map((emp) => (
                     <option key={emp.id} value={emp.id}>
@@ -336,12 +337,12 @@ export const GrievanceView: React.FC<GrievanceViewProps> = () => {
               <select
                 value={grievanceType}
                 onChange={(e) => setGrievanceType(e.target.value as GrievanceType)}
-                className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-medium text-slate-800 focus:bg-white focus:outline-none focus:ring-2 focus:ring-amber-500"
+                className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-medium text-slate-800 focus:bg-white focus:border-indigo-500"
               >
-                <option value="unpaid_wages">Unpaid Wages / Total Default (Sec 17 Code on Wages)</option>
-                <option value="delayed_payment">Delayed Payment Beyond Statutory Limit (Sec 17)</option>
-                <option value="overtime_non_payment">Unpaid Overtime at 2x Rate (Sec 14)</option>
-                <option value="unauthorized_deductions">Arbitrary Wage Deductions / Tool Fines (Sec 18)</option>
+                <option value="unpaid_wages">Unpaid Wages / Non-Payment (Sec 17 Code on Wages)</option>
+                <option value="delayed_payment">Delayed Payment (Sec 17 Code on Wages)</option>
+                <option value="overtime_non_payment">Unpaid Overtime (Sec 14 Code on Wages)</option>
+                <option value="unauthorized_deductions">Unauthorized Wage Deductions (Sec 18)</option>
                 <option value="general_dispute">General Labour Dispute & Contractor Breach</option>
               </select>
             </div>
@@ -354,7 +355,7 @@ export const GrievanceView: React.FC<GrievanceViewProps> = () => {
               <select
                 value={recipientAuthority}
                 onChange={(e) => setRecipientAuthority(e.target.value as RecipientAuthority)}
-                className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-medium text-slate-800 focus:bg-white focus:outline-none focus:ring-2 focus:ring-amber-500"
+                className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-medium text-slate-800 focus:bg-white focus:border-indigo-500"
               >
                 <option value="Labour Commissioner / Conciliation Officer">
                   Office of the Labour Commissioner / Conciliation Officer
@@ -368,16 +369,16 @@ export const GrievanceView: React.FC<GrievanceViewProps> = () => {
               </select>
             </div>
 
-            {/* Discrepancy Selector (if any) */}
-            {discrepancies.length > 0 && (
-              <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1.5">
-                  4. Linked Wage Discrepancy (Optional)
-                </label>
+            {/* Discrepancy Selector (Always shown for consistent step 1-6 numbering) */}
+            <div>
+              <label className="block text-xs font-semibold text-slate-700 mb-1.5">
+                4. Linked Wage Discrepancy (Optional)
+              </label>
+              {discrepancies.length > 0 ? (
                 <select
                   value={selectedDiscrepancyId}
                   onChange={(e) => setSelectedDiscrepancyId(e.target.value)}
-                  className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-medium text-slate-800 focus:bg-white focus:outline-none focus:ring-2 focus:ring-amber-500"
+                  className="w-full px-3 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs font-medium text-slate-800 focus:bg-white focus:border-indigo-500"
                 >
                   <option value="">None (Use Aggregate Wage Shortfall)</option>
                   {discrepancies.map((d) => (
@@ -386,8 +387,12 @@ export const GrievanceView: React.FC<GrievanceViewProps> = () => {
                     </option>
                   ))}
                 </select>
-              </div>
-            )}
+              ) : (
+                <div className="p-3 bg-slate-50 border border-slate-200 rounded-xl text-xs text-slate-500">
+                  No discrepancies saved yet. The draft will use your confirmed aggregate wage calculation (if available).
+                </div>
+              )}
+            </div>
 
             {/* Language Selector */}
             <div>
@@ -400,7 +405,7 @@ export const GrievanceView: React.FC<GrievanceViewProps> = () => {
                   onClick={() => setLanguage('en')}
                   className={`py-2 px-2.5 rounded-xl text-xs font-semibold border transition-all ${
                     language === 'en'
-                      ? 'bg-amber-500 text-white border-amber-600 shadow-xs'
+                      ? 'bg-indigo-600 text-white border-indigo-600 shadow-xs'
                       : 'bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100'
                   }`}
                 >
@@ -411,7 +416,7 @@ export const GrievanceView: React.FC<GrievanceViewProps> = () => {
                   onClick={() => setLanguage('hi')}
                   className={`py-2 px-2.5 rounded-xl text-xs font-semibold border transition-all ${
                     language === 'hi'
-                      ? 'bg-amber-500 text-white border-amber-600 shadow-xs'
+                      ? 'bg-indigo-600 text-white border-indigo-600 shadow-xs'
                       : 'bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100'
                   }`}
                 >
@@ -422,7 +427,7 @@ export const GrievanceView: React.FC<GrievanceViewProps> = () => {
                   onClick={() => setLanguage('mr')}
                   className={`py-2 px-2.5 rounded-xl text-xs font-semibold border transition-all ${
                     language === 'mr'
-                      ? 'bg-amber-500 text-white border-amber-600 shadow-xs'
+                      ? 'bg-indigo-600 text-white border-indigo-600 shadow-xs'
                       : 'bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100'
                   }`}
                 >
@@ -433,10 +438,13 @@ export const GrievanceView: React.FC<GrievanceViewProps> = () => {
 
             {/* Supporting Evidence Multi-Select Checkboxes */}
             <div>
-              <label className="block text-xs font-semibold text-slate-700 mb-1.5 flex items-center justify-between">
-                <span>6. Annex Supporting Evidence ({selectedEvidenceIds.length} selected)</span>
-                <span className="text-[10px] text-slate-400">Vault files</span>
+              <label className="block text-xs font-semibold text-slate-700 mb-1.5 flex items-center justify-between gap-2">
+                <span>6. Reference Evidence Metadata ({selectedEvidenceIds.length} selected)</span>
+                <span className="text-[10px] text-slate-500">Metadata &amp; SHA-256 hashes only</span>
               </label>
+              <p className="text-[11px] text-slate-500 mb-1.5">
+                Lists worker-confirmed metadata and integrity hashes in your draft — original files are not attached (bring your own copies when filing).
+              </p>
               {evidenceList.length === 0 ? (
                 <p className="text-xs text-slate-400 italic">No evidence uploaded in vault.</p>
               ) : (
@@ -472,7 +480,7 @@ export const GrievanceView: React.FC<GrievanceViewProps> = () => {
                 onChange={(e) => setCustomNotes(e.target.value)}
                 placeholder="e.g. Contractor promised payment on Friday but stopped answering calls..."
                 rows={2}
-                className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs text-slate-800 focus:bg-white focus:outline-none focus:ring-2 focus:ring-amber-500"
+                className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs text-slate-800 focus:bg-white focus:border-indigo-500"
               />
             </div>
 
@@ -480,7 +488,7 @@ export const GrievanceView: React.FC<GrievanceViewProps> = () => {
             <button
               onClick={handleGenerateDraft}
               disabled={generating || !selectedEmploymentId}
-              className="w-full py-3 bg-amber-600 hover:bg-amber-700 disabled:bg-slate-200 text-white rounded-xl text-sm font-bold flex items-center justify-center gap-2 transition-colors shadow-xs disabled:cursor-not-allowed"
+              className="w-full py-3 bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-700 hover:to-indigo-700 disabled:from-slate-300 disabled:to-slate-300 text-white rounded-xl text-sm font-semibold flex items-center justify-center gap-2 transition-all shadow-sm disabled:cursor-not-allowed"
             >
               {generating ? (
                 <>
@@ -510,23 +518,25 @@ export const GrievanceView: React.FC<GrievanceViewProps> = () => {
                 href="https://samadhan.labour.gov.in"
                 target="_blank"
                 rel="noopener noreferrer"
-                className="flex items-center justify-between p-2.5 bg-white border border-slate-200 rounded-xl hover:bg-amber-50 hover:border-amber-200 transition-colors group"
+                className="flex items-center justify-between p-2.5 bg-white border border-slate-200 rounded-xl hover:bg-indigo-50 hover:border-indigo-200 transition-colors group"
               >
                 <div>
-                  <span className="font-semibold text-slate-800 block group-hover:text-amber-800">
-                    SAMADHAN Portal
+                  <span className="font-semibold text-slate-800 block group-hover:text-indigo-700">
+                    SAMADHAN Portal (Central Sphere)
                   </span>
-                  <span className="text-[11px] text-slate-500">Ministry of Labour & Employment Online Conciliation</span>
+                  <span className="text-[11px] text-slate-500">
+                    Ministry of Labour online conciliation for Central Sphere establishments (State Sphere sites use respective State Labour Office)
+                  </span>
                 </div>
-                <ExternalLink className="w-4 h-4 text-slate-400 group-hover:text-amber-700" />
+                <ExternalLink className="w-4 h-4 text-slate-400 group-hover:text-indigo-700 shrink-0" />
               </a>
 
               <div className="p-2.5 bg-white border border-slate-200 rounded-xl">
                 <span className="font-semibold text-slate-800 block">
-                  NALSA / DLSA Free Legal Aid
+                  NALSA / DLSA Legal Aid
                 </span>
                 <span className="text-[11px] text-slate-500 block">
-                  Toll-Free National Helpline: <strong className="text-blue-700">15100</strong> (100% Free Advocates)
+                  National Helpline: <strong className="text-indigo-700">15100</strong> (Free legal aid subject to Section 12 eligibility &amp; Section 13 prima facie case)
                 </span>
               </div>
             </div>
@@ -602,7 +612,7 @@ export const GrievanceView: React.FC<GrievanceViewProps> = () => {
                   type="text"
                   value={editableSubject}
                   onChange={(e) => setEditableSubject(e.target.value)}
-                  className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs font-semibold text-slate-900 focus:bg-white focus:outline-none focus:ring-2 focus:ring-amber-500"
+                  className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs font-semibold text-slate-900 focus:bg-white focus:border-indigo-500"
                 />
               </div>
 
@@ -615,7 +625,7 @@ export const GrievanceView: React.FC<GrievanceViewProps> = () => {
                   value={editableContent}
                   onChange={(e) => setEditableContent(e.target.value)}
                   rows={14}
-                  className="w-full p-4 bg-slate-50 border border-slate-200 rounded-xl text-xs leading-relaxed font-sans text-slate-800 focus:bg-white focus:outline-none focus:ring-2 focus:ring-amber-500"
+                  className="w-full p-4 bg-slate-50 border border-slate-200 rounded-xl text-xs leading-relaxed font-sans text-slate-800 focus:bg-white focus:border-indigo-500"
                 />
               </div>
 
@@ -639,8 +649,8 @@ export const GrievanceView: React.FC<GrievanceViewProps> = () => {
 
               {/* Action Buttons */}
               <div className="pt-2 flex flex-wrap items-center justify-between gap-3 border-t border-slate-100">
-                <p className="text-xs text-slate-400">
-                  Save to enable direct official PDF export with Unicode Devanagari styling.
+                <p className="text-xs text-slate-500">
+                  Save to enable Grievance Draft PDF export with Unicode Devanagari rendering.
                 </p>
 
                 <div className="flex items-center gap-2">
@@ -648,26 +658,26 @@ export const GrievanceView: React.FC<GrievanceViewProps> = () => {
                     <button
                       onClick={() => handleDownloadPdf(savedGrievanceId, editableSubject)}
                       disabled={downloadingId === savedGrievanceId}
-                      className="px-5 py-2.5 bg-rose-600 hover:bg-rose-700 disabled:bg-slate-200 text-white rounded-xl text-xs font-bold flex items-center gap-2 transition-colors shadow-xs"
+                      className="px-5 py-2.5 bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-700 hover:to-indigo-700 disabled:bg-slate-200 text-white rounded-xl text-xs font-bold flex items-center gap-2 transition-colors shadow-xs"
                     >
                       <Download className="w-4 h-4" />
-                      <span>{downloadingId === savedGrievanceId ? 'Generating PDF...' : 'Download Official PDF'}</span>
+                      <span>{downloadingId === savedGrievanceId ? 'Generating PDF...' : 'Download Draft PDF'}</span>
                     </button>
                   ) : (
                     <button
                       onClick={handleSaveGrievance}
                       disabled={saving}
-                      className="px-5 py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-bold flex items-center gap-2 transition-colors shadow-xs"
+                      className="px-5 py-2.5 bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-700 hover:to-indigo-700 text-white rounded-xl text-xs font-bold flex items-center gap-2 transition-colors shadow-xs"
                     >
                       <CheckCircle2 className="w-4 h-4" />
-                      <span>Save & Enable PDF Download</span>
+                      <span>Save &amp; Enable PDF Download</span>
                     </button>
                   )}
                 </div>
               </div>
             </div>
           ) : (
-            <div className="bg-white rounded-2xl border border-slate-200 p-12 text-center shadow-sm flex flex-col items-center justify-center min-h-[480px]">
+            <div className="bg-white rounded-2xl border border-slate-200 p-8 text-center shadow-sm flex flex-col items-center justify-center min-h-[300px]">
               <div className="w-16 h-16 bg-amber-50 border border-amber-200 rounded-2xl flex items-center justify-center text-amber-600 mb-4 shadow-xs">
                 <FileSignature className="w-8 h-8" />
               </div>
@@ -683,12 +693,12 @@ export const GrievanceView: React.FC<GrievanceViewProps> = () => {
       </div>
 
       {/* Saved Grievances History Section */}
-      <div id="savedGrievancesSection" className="bg-white rounded-2xl border border-slate-200 p-6 sm:p-8 shadow-sm space-y-6">
-        <div className="flex items-center justify-between border-b border-slate-100 pb-4">
+      <div id="savedGrievancesSection" className="bg-white rounded-2xl border border-slate-200 p-5 sm:p-6 shadow-sm space-y-4">
+        <div className="flex items-center justify-between border-b border-slate-100 pb-3.5">
           <div>
-            <h2 className="text-lg font-bold text-slate-900 tracking-tight">Saved Grievance Petitions</h2>
-            <p className="text-xs text-slate-500">
-              Access, review, print, or download official PDF petition letters anytime.
+            <h2 className="text-base sm:text-lg font-bold text-slate-900 tracking-tight">Saved Grievance Drafts</h2>
+            <p className="text-xs text-slate-600">
+              Access, review, print, or download Grievance Draft PDFs anytime.
             </p>
           </div>
           <span className="px-2.5 py-1 bg-slate-100 text-slate-700 rounded-lg text-xs font-semibold">

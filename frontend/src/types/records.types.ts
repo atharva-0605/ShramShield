@@ -1,14 +1,21 @@
 /**
  * ShramShield AI - Records & Employment Management Types (Frontend)
- * Phase 3.3: Worker Confirmation, Persistent Storage & Employment Management
+ * Phase 3.3 + Phase 9.4.1 complete employment agreement fields & inputSource separation
  */
 
 export type WageType = 'hourly' | 'daily' | 'piece_rate' | 'monthly';
 export type EmploymentStatus = 'active' | 'completed' | 'terminated' | 'disputed';
-export type VerificationStatus = 'unverified' | 'worker_asserted' | 'voice_logged' | 'document_matched' | 'employer_confirmed';
+export type VerificationStatus =
+  | 'unverified'
+  | 'worker_asserted'
+  | 'worker_confirmed'
+  | 'voice_logged'
+  | 'document_matched'
+  | 'employer_confirmed';
 export type AttendanceStatus = 'present' | 'half_day' | 'absent' | 'overtime_only';
 export type PaymentMode = 'cash' | 'bank_transfer' | 'upi' | 'cheque' | 'unpaid' | 'other';
 export type PaymentStatus = 'pending' | 'partial' | 'full' | 'delayed' | 'disputed';
+export type InputSource = 'voice_recording' | 'audio_upload' | 'manual_text';
 
 export interface EmploymentRecord {
   id: string;
@@ -21,10 +28,14 @@ export interface EmploymentRecord {
   occupation: string;
   wageType: WageType;
   agreedRatePaise: number;
+  standardHoursPerDay?: number;
+  overtimeRatePaise?: number;
+  pieceRateUnit?: string;
   startDate: string; // YYYY-MM-DD
   endDate?: string;
   status: EmploymentStatus;
   notes?: string;
+  inputSource?: InputSource;
   verificationStatus: VerificationStatus;
   createdAt: string;
   updatedAt: string;
@@ -41,6 +52,7 @@ export interface AttendanceRecord {
   siteName?: string;
   contractorName?: string;
   notes?: string;
+  inputSource?: InputSource;
   verificationStatus: VerificationStatus;
   createdAt: string;
   updatedAt: string;
@@ -59,9 +71,11 @@ export interface PaymentRecord {
   deductionReason?: string;
   paymentMode: PaymentMode;
   paymentStatus: PaymentStatus;
+  isPromisedPayment?: boolean;
   payerName?: string;
   notes?: string;
   transactionReference?: string;
+  inputSource?: InputSource;
   verificationStatus: VerificationStatus;
   createdAt: string;
   updatedAt: string;
@@ -76,6 +90,9 @@ export interface ConfirmedAgreementInput {
   occupation: string;
   wageType: WageType;
   agreedRatePaise: number;
+  standardHoursPerDay?: number;
+  overtimeRatePaise?: number;
+  pieceRateUnit?: string;
   startDate: string;
   endDate?: string;
 }
@@ -108,7 +125,7 @@ export interface ConfirmedPaymentInput {
 export interface BatchConfirmationRequest {
   idempotencyKey?: string;
   originalTranscript?: string;
-  inputSource?: 'voice_recording' | 'manual_text';
+  inputSource?: InputSource;
   selectedEmploymentId?: string;
   agreement?: ConfirmedAgreementInput;
   attendance?: ConfirmedAttendanceInput;

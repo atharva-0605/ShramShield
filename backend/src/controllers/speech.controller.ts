@@ -59,13 +59,29 @@ export const transcribeAudioController = async (
       data: result,
     });
   } catch (error: unknown) {
-    const message = error instanceof Error ? error.message : 'Voice transcription failed';
+    const rawMessage = error instanceof Error ? error.message : 'Voice transcription failed';
+    const message = sanitizeErrorMessage(rawMessage);
     res.status(422).json({
       error: 'TranscriptionError',
       message,
     });
   }
 };
+
+/**
+ * Sanitize error messages to prevent leaking base64 payloads, data URLs, or raw API details.
+ */
+function sanitizeErrorMessage(rawMessage: string): string {
+  let sanitized = rawMessage
+    .replace(/data:[^,]+,[A-Za-z0-9+/=]+/gi, '[REDACTED_AUDIO_DATA]')
+    .replace(/[A-Za-z0-9+/=]{40,}/g, '[REDACTED_PAYLOAD]');
+
+  if (sanitized.includes('inline_data.data') || sanitized.includes('TYPE_BYTES')) {
+    return 'Invalid or unsupported audio format. Please ensure your recording is clear and in a supported audio format.';
+  }
+
+  return sanitized;
+}
 
 /**
  * Handle manual text employment log submissions.

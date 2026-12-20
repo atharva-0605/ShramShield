@@ -87,8 +87,15 @@ export function validateAndFingerprintFile(
     };
   }
 
-  // Strip data URL prefix if provided (e.g. data:image/jpeg;base64,...)
-  const cleanBase64 = rawBase64.replace(/^data:[^;]+;base64,/, '').trim();
+  // Strip data URL prefix if provided (e.g. data:image/jpeg;base64,... or data:image/png;charset=utf-8;base64,...)
+  let cleanBase64 = rawBase64.trim();
+  if (cleanBase64.startsWith('data:')) {
+    const commaIndex = cleanBase64.indexOf(',');
+    if (commaIndex !== -1) {
+      cleanBase64 = cleanBase64.substring(commaIndex + 1);
+    }
+  }
+  cleanBase64 = cleanBase64.replace(/\s+/g, '');
 
   let buffer: Buffer;
   try {

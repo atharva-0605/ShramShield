@@ -16,14 +16,16 @@ export interface TextProcessingResult {
 }
 
 /**
- * Convert a Blob to a base64 data URL string.
+ * Convert a Blob to a clean base64 string without data URL prefix.
  */
 export const blobToBase64 = (blob: Blob): Promise<string> => {
   return new Promise((resolve, reject) => {
     const reader = new FileReader();
     reader.onloadend = () => {
-      const base64String = reader.result as string;
-      resolve(base64String);
+      const result = reader.result as string;
+      const commaIndex = result.indexOf(',');
+      const rawBase64 = commaIndex !== -1 ? result.substring(commaIndex + 1) : result;
+      resolve(rawBase64);
     };
     reader.onerror = reject;
     reader.readAsDataURL(blob);
@@ -41,7 +43,8 @@ export const transcribeAudio = async (
   idToken: string
 ): Promise<TranscriptionResult> => {
   const base64Data = await blobToBase64(audioBlob);
-  const mimeType = audioBlob.type || 'audio/webm';
+  const rawMime = audioBlob.type || 'audio/webm';
+  const mimeType = rawMime.split(';')[0].trim().toLowerCase() || 'audio/webm';
 
   const response = await fetch('/api/speech/transcribe', {
     method: 'POST',
@@ -61,7 +64,11 @@ export const transcribeAudio = async (
   const json = await response.json();
 
   if (!response.ok) {
-    throw new Error(json.message || json.error || `Transcription failed with status ${response.status}`);
+    let errorMessage = json.message || json.error || `Transcription failed with status ${response.status}`;
+    if (errorMessage.includes('inline_data.data') || errorMessage.includes('TYPE_BYTES')) {
+      errorMessage = 'Invalid or unsupported audio format. Please check your microphone or audio file.';
+    }
+    throw new Error(errorMessage);
   }
 
   return json.data as TranscriptionResult;

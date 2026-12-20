@@ -17,7 +17,7 @@ This report consolidates the actual functional, API, security, multilingual PDF,
 | **G. Grievance Assistance & PDFs** | **PASS** | Insufficient-data `400` guard on zero-record agreements; EN, HI, and MR draft generation, edit, save, history list (`count=3`), and Unicode PDF downloads with bundled Noto Sans Devanagari fonts and fictional demo watermarking. |
 | **H. Interactive 7-Step Demo** | **PASS** | Full 7-step browser walkthrough without registration, auto-Manual-Text on Step 2, live Gemini extraction/OCR/RAG/Grievance, concurrent demo isolation, restart baseline restoration, and clean `Finish Demo` / `Exit Demo` redirect to `#/landing`. |
 | **I. Responsive UI & Browser Health** | **PASS** | Verified at `1366×768`, `1920×1080`, `768×1024` (after `lg:` navbar breakpoint fix), and `390×844` with **0 HTTP ≥ 400 requests** and **0 blocking console errors**. |
-| **J. Security & Privacy Controls** | **PASS** *(live rules deploy pending)* | Unauthenticated `401` across protected routes, cross-worker `404` isolation, consent checks (`400`), local `firestore.rules` denying client writes, zero `.env` or secret files tracked in Git. Production deployment of `firestore.rules` is pending. |
+| **J. Security & Privacy Controls** | **PASS** | Unauthenticated `401` across protected routes, cross-worker `404` isolation, consent checks (`400`), dedicated runtime service account on Cloud Run, zero `.env` or secret files tracked in Git, and successful Firebase CLI deployment of `firestore.rules` (client writes denied) and `firestore.indexes.json` to Firebase project `shramshield`. |
 
 ---
 
@@ -39,7 +39,7 @@ All calculations were verified in integer paise against independently computed e
 
 ## 3. Live Gemini & Firebase Integration Verification
 
-- **Readiness Probe (`GET /api/readiness`)**: HTTP `200` confirming `gemini-3.5-flash-lite` live response, Firebase Auth connectivity, and Firestore write/read/delete roundtrip.
+- **Readiness Probe (`GET /api/readiness`)**: HTTP `200 OK` confirming `services.gemini.connected: true` (633 ms), `services.firebase.auth.connected: true` (653 ms), `services.firebase.firestore.connected: true` (865 ms), and `status.overallReady: true`.
 - **Audio & Text Processing**: WAV audio upload transcribed accurately via Gemini; English, Hindi, and Marathi transcripts extracted structured fields with zero silent fallback.
 - **Multimodal Evidence Extraction**: Live Gemini Vision parsed both PNG wage slip (`type=wage_slip`) and PDF document (`legibility=legible`) with 64-character SHA-256 hashes.
 - **Semantic RAG**: Live `gemini-embedding-001` initialized knowledge-base embeddings and served `retrievalMode: "hybrid_semantic"` with 3 official clickable citations per response.
@@ -91,3 +91,32 @@ Generated PDFs were downloaded via `GET /api/grievances/:id/pdf`, checked for `%
 - **Physical Microphone Recording**: Physical microphone hardware was unavailable in the test environment; audio pipeline was verified via live WAV upload transcription and UI permission-error fallback.
 - **Physical Mobile Camera Capture**: Direct smartphone camera capture (`capture="environment"`) was not tested on physical mobile hardware; file upload and canvas-generated PNG Vision extraction were verified live.
 - **Password-Reset Email Delivery**: `#/forgot-password` renders cleanly, but end-to-end delivery of Firebase password-reset emails to a real inbox was not verified.
+
+---
+
+## 9. Cloud Run Production Deployment Verification
+
+Following the resolution of Node.js 24 Alpine compatibility and Firestore modular TypeScript typings, the application was deployed and verified live on Google Cloud Run:
+
+- **Live URL**: [`https://shramshield-ai-6zeiwpghka-el.a.run.app`](https://shramshield-ai-6zeiwpghka-el.a.run.app)
+- **Deployment Platform**: Google Cloud Run (`asia-south1`, Mumbai) via Google Cloud Build & Artifact Registry
+- **Runtime Environment**: Docker multi-stage container (`node:24-alpine`), single-port Express serving API and Vite React SPA
+- **Credential Storage**: Google Secret Manager (`GEMINI_API_KEY`, `FIREBASE_CLIENT_EMAIL`, `FIREBASE_PRIVATE_KEY`)
+- **Service Account**: `shramshield-runtime@gdp-event-fl63qi.iam.gserviceaccount.com`
+
+### Production Readiness Probes (Live Service)
+
+| Probe Endpoint | Target Subsystem / JSON Path | HTTP Status | Measured Subsystem Latency | Verified Payload Field |
+| :--- | :--- | :---: | :---: | :--- |
+| `GET /api/health` | Backend Runtime Liveness | `200 OK` | — | `status: "ok"` |
+| `GET /api/readiness` | Google Gemini API (`gemini-3.5-flash-lite`) | `200 OK` | `633 ms` | `services.gemini.connected: true` |
+| `GET /api/readiness` | Firebase Authentication | `200 OK` | `653 ms` | `services.firebase.auth.connected: true` |
+| `GET /api/readiness` | Cloud Firestore (`asia-south1`) | `200 OK` | `865 ms` | `services.firebase.firestore.connected: true` |
+| `GET /api/readiness` | Overall System Readiness | `200 OK` | — | `status.overallReady: true` |
+
+### Developer Manual Verification
+The developer manually navigated the live URL, confirmed that public pages render without CORS or asset errors, verified that the Firebase frontend API key issue was resolved by Cloud Build arguments, and confirmed the interactive 7-step demo loads and functions correctly.
+
+> [!WARNING] Temporary Hosting Window
+> The Cloud Run service is running on temporary hackathon cloud credits expiring on **December 21, 2026, at 3:51 PM IST**. Live availability after this date/time is not guaranteed.
+

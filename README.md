@@ -2,14 +2,51 @@
 
 **AI-Powered Wage Protection & Legal Awareness Platform for Informal and Migrant Workers**
 
+[![Live Application](https://img.shields.io/badge/Live%20Demo-Cloud%20Run%20%E2%86%92-2563eb?style=for-the-badge&logo=googlecloud&logoColor=white)](https://shramshield-ai-6zeiwpghka-el.a.run.app)
+[![GitHub Repository](https://img.shields.io/badge/GitHub-atharva--0605%2FShramShield-181717?style=for-the-badge&logo=github&logoColor=white)](https://github.com/atharva-0605/ShramShield)
+[![Architecture Diagram](https://img.shields.io/badge/Architecture-Interactive%20HTML-4f46e5?style=for-the-badge&logo=diagramsdotnet&logoColor=white)](./architecture.html)
+
 ![React 19](https://img.shields.io/badge/React-19-2563eb?logo=react&logoColor=white)
 ![TypeScript](https://img.shields.io/badge/TypeScript-5.7%20%2F%207.0-3178c6?logo=typescript&logoColor=white)
 ![Node.js & Express](https://img.shields.io/badge/Express-4.21-0f172a?logo=express&logoColor=white)
 ![Google Gemini](https://img.shields.io/badge/Google%20Gemini-3.5%20Flash%20Lite-4f46e5?logo=google&logoColor=white)
 ![Firebase](https://img.shields.io/badge/Firebase-Auth%20%26%20Firestore-d97706?logo=firebase&logoColor=white)
+![Google Cloud Run](https://img.shields.io/badge/Google%20Cloud%20Run-asia--south1-34a853?logo=googlecloud&logoColor=white)
 ![License: MIT](https://img.shields.io/badge/License-MIT-059669)
 
 > Built for **Google Gemini 4 Sprints** by the **ShramShield AI Team**
+
+---
+
+## 🚀 Live Production Deployment
+
+ShramShield AI is deployed and running as a production service on **Google Cloud Run**:
+
+- **Live Application URL**: [https://shramshield-ai-6zeiwpghka-el.a.run.app](https://shramshield-ai-6zeiwpghka-el.a.run.app)
+- **GitHub Repository**: [https://github.com/atharva-0605/ShramShield](https://github.com/atharva-0605/ShramShield)
+- **Interactive System Architecture**: [architecture.html](./architecture.html) (Standalone interactive Archify architecture visualizer)
+- **Cloud Run Service**: `shramshield-ai` | **Region**: `asia-south1` (Mumbai, India)
+- **Runtime**: Node.js 24 Alpine (`node:24-alpine`) in a multi-stage Docker container
+- **Pipeline**: Automated build and push via **Google Cloud Build** to **Google Artifact Registry**
+- **Secrets Management**: Integrated with **Google Secret Manager** (`GEMINI_API_KEY`, `FIREBASE_CLIENT_EMAIL`, `FIREBASE_PRIVATE_KEY`)
+
+### Verified Production Readiness
+- **Backend Liveness**: Passed (`GET /api/health` → HTTP 200 OK, `status: "ok"`)
+- **Live Readiness Probe (`GET /api/readiness` → HTTP 200 OK)**:
+  - `services.gemini.connected: true` (`633 ms` latency on `gemini-3.5-flash-lite`)
+  - `services.firebase.auth.connected: true` (`653 ms` latency)
+  - `services.firebase.firestore.connected: true` (`865 ms` latency)
+  - `status.overallReady: true`
+- **Live User Workflows**: Manually verified end-to-end by the developer (voice/text logging, deterministic wage calculation, evidence vault OCR, labour rights RAG, and Devanagari PDF generation)
+
+> [!WARNING]
+> **Temporary Hackathon Cloud Billing Notice**:
+> The temporary hackathon cloud billing account hosting this Cloud Run service expires on **December 21, 2026, at 3:51 PM IST**. Live availability beyond this window is not guaranteed. Full local execution instructions and reproducible Docker build instructions are provided below.
+
+### Resolved Deployment Challenges
+1. **Node.js 24 Alpine Base Image**: Upgraded all multi-stage Dockerfile targets to `node:24-alpine` to satisfy engine constraints of Firebase Admin SDK v14 and Google GenAI SDK (requiring Node.js `>=24.12.0`).
+2. **Modular Firestore Typings (TS2503 & TS7006)**: Replaced ambient `FirebaseFirestore` namespace calls with explicit modular imports (`Query`, `QueryDocumentSnapshot`, `Transaction`) from `firebase-admin/firestore`, eliminating TypeScript build failures under strict mode.
+3. **Firebase Frontend Web Client Configuration**: Configured Cloud Build pipeline to pass all six public `VITE_FIREBASE_*` build arguments during frontend bundle compilation, resolving initial client-side Firebase initialization.
 
 ---
 
@@ -45,6 +82,7 @@ Workers can speak or type daily work details, extract information from wage slip
 | **Backend** | Node.js, Express 4, TypeScript, `tsx`, PDFKit | Authenticated REST API, validation, deterministic wage engine, PDF export |
 | **Google Gemini (`@google/genai`)** | `gemini-3.5-flash-lite` (primary), `gemini-3.5-flash` (fallback), `gemini-embedding-001` (embeddings) | Audio transcription, structured JSON extraction, multimodal document OCR, discrepancy advisories, semantic RAG, grievance drafting |
 | **Database & Auth** | Firebase Authentication, Cloud Firestore (`firebase-admin` / `firebase`) | Email/password & custom-token demo auth, per-worker isolated subcollections |
+| **Cloud & Hosting** | Google Cloud Run, Google Cloud Build, Google Artifact Registry, Google Secret Manager, Docker | Single-origin containerized deployment, automated CI/CD, secure runtime secrets in `asia-south1` |
 | **Unicode Fonts** | Bundled Noto Sans Devanagari (SIL OFL) | Cross-platform Hindi, Marathi, and `₹` rendering in generated PDFs |
 
 ---
@@ -165,7 +203,8 @@ See [docs/DEMO_GUIDE.md](./docs/DEMO_GUIDE.md) for the complete evaluator walkth
 
 ## Testing Summary
 
-Live integration, API, security, multilingual PDF, and multi-viewport browser verification (`1366×768`, `1920×1080`, `768×1024`, `390×844`) completed with:
+Live integration, API, security, multilingual PDF, responsive layout (`1366×768`, `1920×1080`, `768×1024`, `390×844`), and Cloud Run production readiness verification completed with:
+- **Cloud Run Production Health**: PASS — Liveness (`/api/health` → `status: "ok"`), live readiness probe (`services.gemini.connected: true` [633 ms], `services.firebase.auth.connected: true` [653 ms], `services.firebase.firestore.connected: true` [865 ms], `status.overallReady: true`), and developer end-to-end manual verification.
 - **Backend & Frontend Builds**: PASS (`0` TypeScript/Vite errors); Frontend `oxlint`: PASS (`0` errors, `23` non-blocking React Compiler warnings).
 - **Deterministic Wage Engine**: PASS across daily, hourly, monthly prorated, piece-rate, half-day, absent, overtime-only, deductions, zero-data, discrepancy resolution, and exact demo baseline (`₹5,400` / `₹3,000` / `₹2,400`).
 - **Live Gemini & Firebase**: PASS for extraction, WAV upload transcription, PNG & PDF multimodal OCR, `gemini-embedding-001` semantic RAG, prompt-injection refusal, concurrent demo isolation, and Hindi/Marathi Devanagari PDF rendering.
@@ -178,7 +217,7 @@ Full details are documented in [docs/TESTING_REPORT.md](./docs/TESTING_REPORT.md
 ## Security & Privacy Highlights
 
 - **Per-Worker Data Isolation**: All protected routes verify Firebase ID tokens via `requireAuth` and scope every Firestore query strictly to `workers/{callerUid}/...`.
-- **Hardened Firestore Rules**: Local `firestore.rules` denies all direct browser client writes (`allow write: if false;`) and blocks client access to internal `_idempotency` keys. *(Must be deployed to the target Firebase project before production launch.)*
+- **Hardened Firestore Rules**: Both Firestore security rules (`firestore.rules`) and composite indexes (`firestore.indexes.json`) were successfully deployed to Firebase project `shramshield` via Firebase CLI. Direct browser client writes are strictly denied (`allow write: if false;`) and client access to internal `_idempotency` keys is blocked, enforcing database-level protection in addition to backend token verification.
 - **Explicit Consent & No Permanent File Storage**: Audio and document consent checkboxes default to unchecked. Files are transmitted to Google Gemini for temporary processing; ShramShield stores only worker-confirmed metadata and a SHA-256 file integrity hash.
 - **Clear Legal Boundaries**: Worker-confirmed records are not independently verified evidence, SHA-256 hashes do not prove authenticity, assistant responses provide general legal awareness rather than legal representation, and grievances are worker-reviewed drafts that are never submitted automatically.
 
@@ -186,7 +225,8 @@ Full details are documented in [docs/TESTING_REPORT.md](./docs/TESTING_REPORT.md
 
 ## Current Limitations & Future Scope
 
-- **Current Scope Boundaries**: Statutory minimum-wage schedule auditing across state/sector notifications is deferred; original evidence binaries are not stored; worker-confirmed logs reflect the worker's account rather than employer-verified proof; physical mic/camera hardware and email delivery remain unverified; production Firestore rule deployment and cloud hosting setup are pending.
+- **Current Scope Boundaries**: Statutory minimum-wage schedule auditing across state/sector notifications is deferred; original evidence binaries are not stored; worker-confirmed logs reflect the worker's account rather than employer-verified proof; physical mic/camera hardware and email delivery remain unverified.
+- **Temporary Cloud Hosting Notice**: Production deployment on Google Cloud Run is live, but temporary hackathon cloud billing expires on **December 21, 2026, at 3:51 PM IST**. Live availability beyond this time is not guaranteed.
 - **Future Scope**: Verified state-wise minimum-wage schedules, offline-first PWA sync for low-connectivity sites, optional worker-controlled encrypted file storage, and expanded Indian regional languages.
 
 See [docs/LIMITATIONS_AND_FUTURE_SCOPE.md](./docs/LIMITATIONS_AND_FUTURE_SCOPE.md) for details.
@@ -195,6 +235,7 @@ See [docs/LIMITATIONS_AND_FUTURE_SCOPE.md](./docs/LIMITATIONS_AND_FUTURE_SCOPE.m
 
 ## Detailed Documentation
 
+- [Interactive System Architecture Diagram (`architecture.html`)](./architecture.html) — Standalone interactive Archify architecture visualizer
 - [Technical Documentation](./docs/TECHNICAL_DOCUMENTATION.md) — Technologies, modules, Gemini models, Firestore collections, API endpoints, wage math, RAG, PDFs, and demo isolation
 - [Setup Guide](./docs/SETUP_GUIDE.md) — Prerequisites, environment setup, local execution, build commands, and troubleshooting
 - [Cloud Run Deployment Guide](./docs/CLOUD_RUN_DEPLOYMENT.md) — Multi-stage Docker configuration, Google Secret Manager setup, and Cloud Run deployment for project `gdp-event-fl63qi`

@@ -239,3 +239,50 @@ Once Cloud Run outputs the service URL (e.g., `https://shramshield-ai-xxxx-el.a.
     --region=asia-south1 \
     --project=gdp-event-fl63qi
   ```
+
+---
+
+## 7. Production Deployment Verification & Resolved Issues
+
+### A. Confirmed Live Service Specifications
+
+- **Live Service URL**: `https://shramshield-ai-6zeiwpghka-el.a.run.app`
+- **GitHub Repository**: `https://github.com/atharva-0605/ShramShield`
+- **Google Cloud Run Service**: `shramshield-ai`
+- **GCP Region**: `asia-south1` (Mumbai)
+- **Runtime Environment**: `node:24-alpine` (Node.js v24.13.0 / npm v10+)
+- **Service Account**: `shramshield-runtime@gdp-event-fl63qi.iam.gserviceaccount.com`
+- **Secrets Management**: Google Secret Manager (`GEMINI_API_KEY`, `FIREBASE_CLIENT_EMAIL`, `FIREBASE_PRIVATE_KEY`)
+- **Scaling Limits**: Min 0 instances, Max 2 instances (1 vCPU, 1 GiB RAM)
+
+### B. Live Automated Readiness Verification
+
+Live health and diagnostic probes executed against the deployed Cloud Run endpoint verified all core infrastructure dependencies:
+
+| Probe / Service | Status | Verified JSON Payload Field | Measured Latency |
+| :--- | :--- | :--- | :---: |
+| **Backend Liveness (`/api/health`)** | **PASS** | `status: "ok"` (`{"status":"ok","service":"ShramShield AI Backend"}`) | — |
+| **Google Gemini AI API (`/api/readiness`)** | **PASS** | `services.gemini.connected: true` (`gemini-3.5-flash-lite`) | **633 ms** |
+| **Firebase Authentication (`/api/readiness`)** | **PASS** | `services.firebase.auth.connected: true` | **653 ms** |
+| **Cloud Firestore DB Roundtrip (`/api/readiness`)** | **PASS** | `services.firebase.firestore.connected: true` | **865 ms** |
+| **Overall Production Readiness (`/api/readiness`)** | **PASS** | `status.overallReady: true` | — |
+| **End-to-End User Workflows** | **PASS** | Manually verified by the developer across all 7 interactive demo steps | — |
+
+### C. Resolved Pre-Deployment & Build Issues
+
+1. **Node.js Engine Version Compatibility**:
+   - *Problem*: Initial Docker builds used `node:20-alpine`. Modern Firebase Admin SDK v14 and Google GenAI SDK require Node.js `>=24.12.0`.
+   - *Resolution*: Upgraded all three Dockerfile build stages (`frontend-builder`, `backend-builder`, and `runner`) to `node:24-alpine`.
+2. **Firestore TypeScript Compilation (TS2503 & TS7006)**:
+   - *Problem*: Backend TypeScript compilation failed with `TS2503: Cannot find namespace FirebaseFirestore` because `@google-cloud/firestore` v9+ deprecated the global ambient namespace. Furthermore, implicit `any` errors were flagged on snapshot callbacks and transaction contexts.
+   - *Resolution*: Replaced all ambient `FirebaseFirestore.Query` references with modular imports (`import type { Query, QueryDocumentSnapshot, Transaction } from 'firebase-admin/firestore'`) and explicitly typed all transaction/snapshot callbacks and data records while preserving strict compiler checks (`strict: true`).
+3. **Firebase Frontend Web Client API Key Configuration**:
+   - *Problem*: The React frontend client required public Firebase web SDK configuration variables at bundle time.
+   - *Resolution*: Configured `deploy/cloudbuild.yaml` to pass all six public `VITE_FIREBASE_*` build arguments directly into Docker Stage 1 (`frontend-builder`), ensuring clean Vite bundle embedding while keeping all backend server secrets safely in Google Secret Manager.
+
+### D. Temporary Hackathon Cloud Hosting Limitation
+
+> [!WARNING]
+> **Temporary Cloud Billing Window**:
+> This Cloud Run deployment is provisioned under a temporary hackathon cloud billing account that expires on **December 21, 2026, at 3:51 PM IST**. Live availability of `https://shramshield-ai-6zeiwpghka-el.a.run.app` beyond this timestamp is not guaranteed.
+> The complete application remains fully reproducible locally and on any Google Cloud project using the scripts in `deploy/` and the instructions in this guide.

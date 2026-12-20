@@ -38,11 +38,19 @@ This document transparently outlines the current boundaries of the ShramShield A
 
 ---
 
-## 3. Pending Pre-Deployment Actions
+## 3. Deployment Status & Production Boundaries
 
-- **Deploy Hardened Firestore Rules & Indexes**: Deploy [firestore.rules](../firestore.rules) and [firestore.indexes.json](../firestore.indexes.json) to the production Firebase project and verify live client-write denial in production.
-- **Production Environment Configuration**: Configure production `CORS_ORIGIN`, `NODE_ENV=production`, `GEMINI_API_KEY`, `READINESS_ADMIN_KEY`, and Firebase service-account secrets in the target hosting environment.
-- **Optional Bundle Optimization & Lint Cleanup**: Frontend production JS bundle is currently ~1.11 MB minified (~302 KB gzip) and `oxlint` reports 23 non-blocking React Compiler warnings (`0` errors); route-level code splitting and hook cleanup can be done in a future maintenance pass.
+- **Live Production URL**: [`https://shramshield-ai-6zeiwpghka-el.a.run.app`](https://shramshield-ai-6zeiwpghka-el.a.run.app) running on Google Cloud Run (`asia-south1`, Mumbai).
+- **Temporary Hosting Limitation**: The live service is funded by temporary hackathon cloud credits expiring on **December 21, 2026, at 3:51 PM IST**. After this timestamp, live cloud availability is not guaranteed without account renewal or alternate hosting.
+- **Production Infrastructure Configured**:
+  - Node.js 24 Alpine runtime (`node:24-alpine`) serving unified Vite React frontend and Express backend.
+  - Dedicated Cloud Run runtime service account: `shramshield-runtime@gdp-event-fl63qi.iam.gserviceaccount.com`.
+  - Google Secret Manager managing `GEMINI_API_KEY`, `FIREBASE_CLIENT_EMAIL`, and `FIREBASE_PRIVATE_KEY`.
+  - Production CORS restricted to same-origin requests and explicitly configured origins.
+- **Database Rules & Index Deployment**:
+  - Both Firestore security rules ([firestore.rules](../firestore.rules)) and composite indexes ([firestore.indexes.json](../firestore.indexes.json)) were successfully deployed using Firebase CLI (`firebase deploy --only firestore`) to Firebase project `shramshield`. Direct browser client writes are denied at the database rule level (`allow write: if false;`), ensuring complete database-level enforcement alongside backend Admin SDK authorization.
+- **Future Production Housekeeping**:
+  - **Optional Bundle Optimization & Lint Cleanup**: The frontend production JS bundle is currently ~1.11 MB minified (~302 KB gzip), and `oxlint` reports 23 non-blocking React Compiler warnings (`0` errors); route-level code splitting and hook cleanup can be addressed in a future maintenance pass.
 
 ---
 

@@ -14,7 +14,7 @@ This document summarizes the implemented frontend, backend, AI models, data coll
 - **Routing & State**: Hash-based navigation in `frontend/src/App.tsx` with `AuthContext` managing standard worker sessions, profile state, and isolated demo sessions.
 
 ### Backend (`backend/`)
-- **Runtime & Framework**: Node.js (v20+, verified on v24.13.0), Express `4.21.2`, TypeScript `5.7.3`, `tsx` `4.19.2`
+- **Runtime & Framework**: Node.js v24.12.0+ (`node:24-alpine` on Google Cloud Run, verified locally on v24.13.0), Express `4.21.2`, TypeScript `5.7.3`, `tsx` `4.19.2`
 - **AI SDK**: Official Google GenAI SDK (`@google/genai` `3.12.0`)
 - **Firebase Admin SDK**: `firebase-admin` `14.7.0` (modular sub-exports: `firebase-admin/app`, `firebase-admin/auth`, `firebase-admin/firestore`)
 - **PDF Generation**: `pdfkit` `0.21.0` with bundled SIL OFL **Noto Sans Devanagari** fonts (`backend/assets/fonts/NotoSansDevanagari-Regular.ttf`, `NotoSansDevanagari-Bold.ttf`, `OFL.txt`)
@@ -92,7 +92,7 @@ All authenticated routes require `Authorization: Bearer <Firebase_ID_Token>` ver
 | Prefix & Route | Methods | Auth | Purpose |
 | :--- | :--- | :--- | :--- |
 | `/api/health` | `GET` | Public | Liveness probe, version, and uptime |
-| `/api/readiness` | `GET` | Public (`X-Readiness-Key` required for `?force=true`) | Live Gemini, Firebase Auth, and Firestore roundtrip readiness |
+| `/api/readiness` | `GET` | Public (`X-Readiness-Key` required for `?force=true`) | Live Gemini, Firebase Auth, and Firestore roundtrip readiness (`status.overallReady: true`) |
 | `/api/worker/profile` | `GET`, `POST`, `PUT` | `requireAuth` | Get or upsert authenticated worker's profile |
 | `/api/worker/profile/:targetUid` | `GET`, `PUT` | `requireAuth` | Targeted profile endpoint enforcing `targetUid === req.user.uid` (`403` otherwise) |
 | `/api/speech/transcribe` | `POST` | `requireAuth` + AI rate limit (15 MB limit) | Validate consent/MIME/size and transcribe audio via Gemini |
@@ -153,3 +153,13 @@ Implemented in `backend/src/services/demo.service.ts`:
 - `startDemoSession()` creates a unique ephemeral Firebase Auth user (`demo_<timestamp>_<hex>@demo.shramshield.invalid`) with custom claim `{ isDemo: true }`, sets a 45-minute expiry (`demoExpiresAt`), lazily cleans up any expired demo accounts, seeds the fictional Ramesh Kumar / Sunrise Construction dataset under `workers/{demoUid}/...`, and mints a Firebase Custom Token signed in with `browserSessionPersistence`.
 - `restartDemoSession(uid)` and `destroyDemoSession(uid)` verify that the target user is strictly a demo account (`isDemo === true` or `@demo.shramshield.invalid` email) before modifying or deleting data, returning `403 Forbidden` for any real worker account.
 - Concurrent evaluators receive separate UIDs and completely isolated Firestore trees.
+
+---
+
+## 10. Production Deployment & Live Availability
+
+- **Google Cloud Run Live Service**: [`https://shramshield-ai-6zeiwpghka-el.a.run.app`](https://shramshield-ai-6zeiwpghka-el.a.run.app)
+- **Architecture & Deployment Documentation**: See [`docs/CLOUD_RUN_DEPLOYMENT.md`](./CLOUD_RUN_DEPLOYMENT.md) and [`architecture.html`](../architecture.html).
+- **Environment & Infrastructure**: Single unified container built with multi-stage Docker (`node:24-alpine`), serving the compiled Vite React frontend and Express backend on Google Cloud Run (`asia-south1` Mumbai) backed by Google Secret Manager and dedicated service account `shramshield-runtime@gdp-event-fl63qi.iam.gserviceaccount.com`.
+- **Billing Notice**: Hosted on temporary hackathon cloud credits expiring **December 21, 2026, at 3:51 PM IST**. Production availability beyond this cutoff is subject to account renewal.
+

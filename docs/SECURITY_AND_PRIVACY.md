@@ -25,7 +25,7 @@ This document describes the authentication, authorization, privacy, data-integri
   - Authenticated workers may only read their own `workers/{userId}` document and subcollections (`request.auth != null && request.auth.uid == userId`).
   - **All direct client writes are denied** (`allow write: if false;`) across every collection so schema validation, ownership checks, and idempotency transactions in the backend cannot be bypassed from the browser.
   - Internal `workers/{userId}/_idempotency/{key}` documents deny both client read and client write (`allow read, write: if false;`).
-  - **Important Pre-Deployment Action**: The hardened rules exist in the local `firestore.rules` file, but **must still be deployed and verified against the live production Firebase project** (`firebase deploy --only firestore:rules`) before production launch.
+  - **Production Deployment Verified**: Both `firestore.rules` and composite indexes (`firestore.indexes.json`) were successfully deployed to Firebase project `shramshield` using Firebase CLI (`firebase deploy --only firestore`). Live direct browser writes are denied (`allow write: if false;`), and internal `_idempotency` keys remain blocked.
 
 ---
 

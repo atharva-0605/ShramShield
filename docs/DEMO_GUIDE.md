@@ -6,7 +6,7 @@ ShramShield AI includes a built-in, zero-registration **Interactive Evaluator De
 
 ## 1. Launching the Demo (No Account Required)
 
-1. Open the ShramShield AI web application (`http://localhost:5173` locally).
+1. Open the ShramShield AI web application (live on Cloud Run at [https://shramshield-ai-6zeiwpghka-el.a.run.app](https://shramshield-ai-6zeiwpghka-el.a.run.app), or locally at `http://localhost:5173`).
 2. Click **Try Interactive Demo** on the Landing Page hero section (or **Try Demo** in the top navigation bar / **Or Try Interactive Demo** on the Sign In page).
 3. The backend (`POST /api/demo/start`) provisions a dedicated, ephemeral Firebase demo session isolated from all real worker accounts and signs you in automatically using `browserSessionPersistence`.
 

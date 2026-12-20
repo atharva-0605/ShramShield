@@ -8,7 +8,7 @@ Follow these steps to configure and run ShramShield AI locally with live Google 
 
 | Requirement | Recommended Version | Notes |
 | :--- | :--- | :--- |
-| **Node.js** | v20.x or newer | Verified locally on Node.js `v24.13.0` |
+| **Node.js** | v24.12.0+ recommended | Required for backend Firebase Admin v14 & Google GenAI SDK; verified locally on `v24.13.0` and in production on `node:24-alpine` |
 | **npm** | v10.x or newer | Bundled with Node.js |
 | **Git** | v2.40+ | For cloning the repository |
 | **Modern Web Browser** | Chrome, Edge, or Firefox | Required for Vite frontend and HTML5 `MediaRecorder` |
@@ -151,3 +151,10 @@ npm --prefix frontend run lint
 - **Gemini `404` or `503` errors**: Verify `GEMINI_MODEL=gemini-3.5-flash-lite`, `GEMINI_FALLBACK_MODEL=gemini-3.5-flash`, and `GEMINI_EMBEDDING_MODEL=gemini-embedding-001` are set and your API key is active.
 - **Windows PowerShell command chaining**: Windows PowerShell 5.1 does not support `&&`. Run commands sequentially with `;` or in separate terminals.
 - **Interactive Demo fails to sign in**: Ensure `FIREBASE_CLIENT_EMAIL` and `FIREBASE_PRIVATE_KEY` belong to a service account with Firebase Auth Token Creator permissions (default on Firebase Admin SDK keys) so `createCustomToken` succeeds.
+
+---
+
+## 9. Production Deployment
+
+For complete instructions on containerizing with Docker and deploying to Google Cloud Run with Google Secret Manager and Cloud Build, refer to the [Cloud Run Deployment Guide](./CLOUD_RUN_DEPLOYMENT.md).
+
